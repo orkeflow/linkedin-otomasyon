@@ -1,0 +1,45 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJE = Path(__file__).resolve().parent
+KOK = PROJE.parents[1]
+load_dotenv(KOK / "_knowledge" / "credentials" / "master.env")
+load_dotenv(PROJE / ".env", override=True)
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+TG_TOKEN = os.getenv("LINKEDIN_TG_BOT_TOKEN", "")
+TG_CHAT_ID = os.getenv("LINKEDIN_TG_CHAT_ID", "")
+LI_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "")
+LI_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "")
+LI_TOKEN = os.getenv("LINKEDIN_ACCESS_TOKEN", "")
+LI_PERSON_URN = os.getenv("LINKEDIN_PERSON_URN", "")
+
+MAX_REVIZE = int(os.getenv("MAX_REVIZE", "3"))
+ONAY_BEKLEME_SAAT = float(os.getenv("ONAY_BEKLEME_SAAT", "24"))
+
+MODEL_ARASTIRMA = "gpt-4.1"
+MODEL_YAZAR = "gpt-4.1"
+MODEL_KUCUK = "gpt-4.1-mini"
+MODEL_GORSEL = "gpt-image-2"
+
+# Sunucuda kalıcı disk (volume) yolu CIKTI_DIR ile verilir.
+CIKTI = Path(os.getenv("CIKTI_DIR") or PROJE / "cikti")
+
+
+def prompt(ad: str, **degerler: str) -> str:
+    """prompts/<ad>.md dosyasını okur, {{ANAHTAR}} yerlerini doldurur."""
+    metin = next((PROJE / "prompts").glob(f"*{ad}.md")).read_text(encoding="utf-8")
+    for k, v in degerler.items():
+        metin = metin.replace("{{" + k + "}}", v)
+    return metin
+
+
+def env_yaz(anahtar: str, deger: str) -> None:
+    """Projenin .env dosyasında bir satırı ekler ya da günceller."""
+    yol = PROJE / ".env"
+    satirlar = yol.read_text(encoding="utf-8").splitlines() if yol.exists() else []
+    satirlar = [s for s in satirlar if not s.startswith(anahtar + "=")]
+    satirlar.append(f"{anahtar}={deger}")
+    yol.write_text("\n".join(satirlar) + "\n", encoding="utf-8")
