@@ -1,0 +1,8 @@
+.git/
+.venv/
+.env
+.env.*
+cikti/
+__pycache__/
+node_modules/
+LinkedIn Otomasyonu (2).json

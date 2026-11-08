@@ -4,7 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJE = Path(__file__).resolve().parent
-KOK = PROJE.parents[1]
+KOK = PROJE.parent.parent
 load_dotenv(KOK / "_knowledge" / "credentials" / "master.env")
 load_dotenv(PROJE / ".env", override=True)
 

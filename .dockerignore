@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!requirements.txt
+!*.py
+!prompts/
+!prompts/**
+!tohum_paylasilanlar.json

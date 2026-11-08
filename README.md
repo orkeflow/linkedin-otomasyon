@@ -1,5 +1,34 @@
 # LinkedIn Otomasyonu
 
+## Railway çalışanı
+
+2026-11-08 tarihinde `linkedin-otomasyon` / `linkedin-worker` üzerinde canlıya alındı.
+Yerel Windows görevi kapalıdır. Yönetim ayarı `.railway/railway.ts` içindedir;
+`npm ci` yalnız yönetim SDK'sını kurar. Sunucunun kendisi Python ile çalışır.
+Hesap bilgileri bu ayarda yönetilmez; Railway gizli değişkenlerinde korunur.
+
+`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Pazartesi, çarşamba ve cuma
+Europe/Istanbul 05:00 zamanlamasını kendi yönetir; ayrıca Railway cron kurulmaz.
+İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sırasında
+kaçırılan son görev geri gelince bir defa çalışır; eski görevler topluca üretilmez.
+
+- Dockerfile ile Python 3.12; tek kopya, uyku kapalı, yeniden başlatma açık.
+- Kalıcı disk `/data` konumuna bağlanır; `CIKTI_DIR=/data`.
+- Projeye özel OpenAI, Telegram ve LinkedIn ayarları Railway gizli değişkenlerine
+  aktarılır. `.env` ve ortak hesap dosyaları yüklenmez.
+- Onay, Telegram okuma konumu, revize ve paylaşım durumu atomik olarak saklanır.
+  Yeniden başlatmada bekleme süresi uzatılmaz. Sonucu belirsiz LinkedIn gönderimi
+  otomatik tekrarlanmaz; kullanıcı profilden kontrol eder.
+- Telegram gönderimi ile durum kaydı arasındaki ani kesinti onay mesajının tekrar
+  gönderilmesine yol açabilir; yalnız son kaydedilmiş mesajın onayı geçerlidir.
+- Taşırken mevcut `paylasilanlar.json` kalıcı diske aktarılır. Yerel zamanlanmış
+  görev ve çalışan yerel kopya sunucu açılmadan önce durdurulur.
+- LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
+  Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
+
+Kontrol: `python -m unittest test_sunucu -v`. Bu testler dış hizmetlere bağlanmaz.
+Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
+
 Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
 "Haftanın en önemli 5 AI gelişmesi" postunu ve ona uygun bir görseli üretir, Telegram'dan
 onaya gönderir. Cevaba göre metni ya da görseli yeniden yapar (en çok 3 tur), onay gelince
