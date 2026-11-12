@@ -45,7 +45,9 @@ Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek i
 ## Stack
 
 - Python 3.12, `openai`, `requests`, `python-dotenv`, `pillow` (amblem)
-- OpenAI: gpt-4.1 + web araması (haber), gpt-4.1 (post, revize), gpt-4.1-mini (görsel talimatı,
+- Perplexity Agent API (`/v1/responses`, effort medium, son 1 hafta): haber aramasında ana kaynak.
+  Hata verirse ya da elemeden sonra 6'dan az haber kalırsa OpenAI web araması tamamlar.
+- OpenAI: gpt-4.1 + web araması (yedek haber araması), gpt-4.1 (post, revize), gpt-4.1-mini (görsel talimatı,
   tekrar ayıklama), gpt-image-2 (görsel)
 - Telegram Bot API (bilgi), LinkedIn REST API (paylaşım)
 

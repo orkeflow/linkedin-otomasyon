@@ -13,6 +13,7 @@ import sys
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
+import requests
 from openai import OpenAI
 from PIL import Image
 
@@ -38,25 +39,50 @@ def sohbet(model: str, kullanici: str) -> str:
     return cevap.choices[0].message.content.strip()
 
 
+HEDEF_HABER = 6  # yazar bunların arasından 5'ini seçer
+
+
+def perplexity_ara(istek: str) -> str:
+    r = requests.post("https://api.perplexity.ai/v1/responses", timeout=300,
+                      headers={"Authorization": f"Bearer {config.PERPLEXITY_API_KEY}"},
+                      json={"effort": config.PERPLEXITY_EFFORT, "input": istek,
+                            "tools": [{"type": "web_search", "filters": {"search_recency_filter": "week"}}]})
+    r.raise_for_status()
+    return "\n".join(c["text"] for o in r.json()["output"] if o["type"] == "message"
+                     for c in o["content"] if c.get("type") == "output_text")
+
+
+def openai_ara(istek: str) -> str:
+    return ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek,
+                               tools=[{"type": "web_search_preview"}]).output_text
+
+
 def haberleri_bul() -> str:
+    """Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar."""
     bugun = date.today()
     istek = config.prompt("arastirma", TARIH=bugun.isoformat(),
                           BASLANGIC=(bugun - timedelta(days=7)).isoformat())
-    bulunan = []
-    for deneme in range(3):
+    aramalar = ([("Perplexity", perplexity_ara)] if config.PERPLEXITY_API_KEY else []) + [("OpenAI", openai_ara)] * 2
+    bulunan, gorulen = [], []
+    for deneme, (ad, ara) in enumerate(aramalar, 1):
         ek = ("\n\nAlready found, do not repeat these events; find different ones:\n"
-              + "\n".join(m.splitlines()[0] for m in bulunan)) if bulunan else ""
-        cevap = ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek + ek,
-                                    tools=[{"type": "web_search_preview"}])
-        haberler = son_haftaya_suz(cevap.output_text, bugun - timedelta(days=7))
-        bulunan += [m.strip() for m in re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + haberler) if m.strip()]
-        if len(bulunan) >= 5:
+              + "\n".join(gorulen)) if gorulen else ""
+        try:
+            metin = ara(istek + ek)
+        except Exception as exc:
+            # Hata adresi anahtar taşıyabilir; yalnız türü yazılır.
+            log(f"{ad} araması hata verdi: {type(exc).__name__}")
+            continue
+        yeni = maddelere_bol(son_haftaya_suz(metin, bugun - timedelta(days=7)))
+        gorulen += [m.splitlines()[0] for m in yeni]
+        bulunan += maddelere_bol(tekrarlari_ayikla("\n\n".join(yeni))) if yeni else []
+        log(f"{ad}: {len(yeni)} güncel haber, elemeden sonra toplam {len(bulunan)}")
+        if len(bulunan) >= HEDEF_HABER:
             break
-        log(f"{len(bulunan)} haber var, daha fazlası aranıyor ({deneme + 1}/3)")
-        if not haberler:
-            kaydet(config.CIKTI, f"bos_arastirma_{deneme + 1}.txt", cevap.output_text)
+        if not yeni:
+            kaydet(config.CIKTI, f"bos_arastirma_{deneme}.txt", metin)
     if not bulunan:
-        raise RuntimeError("Üç denemede de son 7 güne ait haber bulunamadı.")
+        raise RuntimeError("Son 7 güne ait yeni haber bulunamadı.")
     # Ayrı aramalardan gelen maddeler sırayla yeniden numaralanır.
     return "\n\n".join(re.sub(r"^\s*\**\d+\.", f"{i}.", m, count=1) for i, m in enumerate(bulunan, 1))
 
@@ -89,11 +115,13 @@ def kaynak_haber_mi(m: str) -> bool:
     return (son.count("-") >= 2 or len(re.findall(r"\d", son)) >= 4) and not SAYFA_YOLU.search(yol)
 
 
+def maddelere_bol(metin: str) -> list[str]:
+    return [m.strip() for m in re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + metin.strip()) if m.strip()]
+
+
 def son_haftaya_suz(metin: str, baslangic: date) -> str:
     """Model eski haber de döndürebiliyor; tarihi pencere dışında kalan maddeleri atar."""
-    maddeler = re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + metin.strip())
-    kalan = [m.strip() for m in maddeler if (t := _tarih(m)) and t >= baslangic and kaynak_haber_mi(m)]
-    log(f"{len(kalan)} güncel haber kaldı")
+    kalan = [m for m in maddelere_bol(metin) if (t := _tarih(m)) and t >= baslangic and kaynak_haber_mi(m)]
     return "\n\n".join(kalan)
 
 
@@ -200,7 +228,7 @@ def tekrarlari_ayikla(haberler: str) -> str:
     onceki = onceki_postlar()
     if onceki == "(yok)":
         return haberler
-    maddeler = [m.strip() for m in re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + haberler.strip()) if m.strip()]
+    maddeler = maddelere_bol(haberler)
     numarali = "\n\n".join(f"[{i}] {m}" for i, m in enumerate(maddeler, 1))
     sonuc = ai.chat.completions.create(model=config.MODEL_KUCUK, response_format=TEKRAR_SEMASI, messages=[
         {"role": "system", "content": "Haber listesindeki hangi maddelerin, daha önce paylaşılan postlarda "
@@ -211,8 +239,6 @@ def tekrarlari_ayikla(haberler: str) -> str:
     tekrar = set(json.loads(sonuc.choices[0].message.content)["tekrar_numaralari"])
     kalan = [m for i, m in enumerate(maddeler, 1) if i not in tekrar]
     log(f"{len(maddeler) - len(kalan)} haber daha önce paylaşıldığı için çıkarıldı")
-    if not kalan:
-        raise RuntimeError("Bütün haberler daha önce paylaşılmış; yeni post yok.")
     return "\n\n".join(kalan)
 
 
@@ -284,7 +310,7 @@ def uret():
     klasor = config.CIKTI / datetime.now().strftime("%Y-%m-%d_%H%M")
 
     log("Haftanın AI haberleri aranıyor")
-    haberler = tekrarlari_ayikla(haberleri_bul())
+    haberler = haberleri_bul()
     kaydet(klasor, "haberler.txt", haberler)
 
     log("Post yazılıyor")

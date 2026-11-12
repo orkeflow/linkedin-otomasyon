@@ -181,6 +181,20 @@ class KaliteTest(unittest.TestCase):
             self.assertFalse(w.main.kaynak_haber_mi(haber.format(kotu)))
         self.assertFalse(w.main.kaynak_haber_mi("1. X\n   Date: 2026-11-10\n   Source: yok"))
 
+    def test_perplexity_hatasinda_openai_tamamlar(self):
+        def madde(i):
+            return (f"{i}. Haber {i}\n   Date: {datetime.now().date().isoformat()}\n"
+                    f"   Source: https://techcrunch.com/2026/11/10/haber-numara-{i}/")
+        openai_cevap = "\n".join(madde(i) for i in range(1, 7))
+        with patch.object(w.main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
+                patch.object(w.main, "perplexity_ara", side_effect=TimeoutError), \
+                patch.object(w.main, "openai_ara", return_value=openai_cevap) as openai_ara, \
+                patch.object(w.main, "tekrarlari_ayikla", side_effect=lambda h: h), \
+                patch.object(w.main, "log"):
+            haberler = w.main.haberleri_bul()
+        self.assertEqual(openai_ara.call_count, 1)
+        self.assertEqual(len(w.main.maddelere_bol(haberler)), 6)
+
     def test_amblem_sag_alta_basilir(self):
         once = png()
         sonra = Image.open(io.BytesIO(w.main.amblem_bas(once)))
