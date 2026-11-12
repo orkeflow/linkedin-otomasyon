@@ -16,8 +16,10 @@ LI_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "")
 LI_TOKEN = os.getenv("LINKEDIN_ACCESS_TOKEN", "")
 LI_PERSON_URN = os.getenv("LINKEDIN_PERSON_URN", "")
 
-MAX_REVIZE = int(os.getenv("MAX_REVIZE", "3"))
-ONAY_BEKLEME_SAAT = float(os.getenv("ONAY_BEKLEME_SAAT", "24"))
+# Europe/Istanbul saatiyle. Üretim sabah yapılır, post aynı gün paylaşım saatinde çıkar.
+URETIM_SAATI = os.getenv("URETIM_SAATI", "05:00")
+PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "08:30")
+GEC_KALMA_SAAT = float(os.getenv("GEC_KALMA_SAAT", "4"))
 
 MODEL_ARASTIRMA = "gpt-4.1"
 MODEL_YAZAR = "gpt-4.1"

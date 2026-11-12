@@ -1,5 +1,7 @@
 # LinkedIn Otomasyonu: Python'a taşıma planı
 
+> 2026-11-12: Onay kaldırıldı, Orkeflow tasarımı geldi. Güncel plan: `PLAN_orkeflow_otomatik.md`.
+
 Kaynak: `LinkedIn Otomasyonu (2).json` (n8n akışı). Aynı işi n8n olmadan, bilgisayarda
 çalışan küçük bir Python programı yapar.
 

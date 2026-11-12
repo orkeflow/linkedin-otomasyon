@@ -1,4 +1,4 @@
-"""Tek kopyalı, kalıcı durumlu Railway çalışanı. Yerel main.py değişmez."""
+"""Tek kopyalı, kalıcı durumlu Railway çalışanı. Onay yok: 05:00 üretir, 08:30'da paylaşır."""
 import json
 import os
 import time
@@ -12,6 +12,9 @@ import telegram_onay as tg
 
 SAAT = ZoneInfo("Europe/Istanbul")
 DURUM = config.CIKTI / "sunucu.json"
+GUNLER = (0, 2, 4)  # Pazartesi, Çarşamba, Cuma
+ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
+MAX_URETIM_DENEME = 3
 
 
 def yaz(s):
@@ -28,11 +31,20 @@ def oku():
     return json.loads(DURUM.read_text(encoding="utf-8")) if DURUM.exists() else {}
 
 
+def _saate(gun, metin):
+    s, d = map(int, metin.split(":"))
+    return gun.replace(hour=s, minute=d, second=0, microsecond=0)
+
+
 def sonraki(simdi):
     for i in range(8):
-        aday = (simdi + timedelta(days=i)).replace(hour=5, minute=0, second=0, microsecond=0)
-        if aday.weekday() in (0, 2, 4) and aday > simdi:
+        aday = _saate(simdi + timedelta(days=i), config.URETIM_SAATI)
+        if aday.weekday() in GUNLER and aday > simdi:
             return aday
+
+
+def gec_kaldi(s, simdi):
+    return simdi > datetime.fromisoformat(s["paylasim"]) + timedelta(hours=config.GEC_KALMA_SAAT)
 
 
 def bitir(s, mesaj):
@@ -42,84 +54,43 @@ def bitir(s, mesaj):
     tg.bilgi(mesaj)
 
 
+def baslat(s, simdi):
+    """Zamanı gelen üretimi kurar; paylaşım saati planlanan günün saatidir, şimdinin değil."""
+    gun = datetime.fromisoformat(s["sonraki"])
+    return {"asama": "uretim", "sonraki": sonraki(simdi).isoformat(),
+            "paylasim": _saate(gun, config.PAYLASIM_SAATI).isoformat(), "deneme": 0}
+
+
 def adim(s):
     asama = s["asama"]
+    simdi = datetime.now(SAAT)
     if asama == "uretim":
-        k, haberler, post, prompt, _ = main.uret()
-        s.update(asama="hazir", klasor=str(k), haberler=haberler, post=post,
-                 prompt=prompt, gorsel=str(k / "gorsel.png"), tur=0)
-        yaz(s)
-    elif asama == "hazir":
-        offset, mesaj = tg.onaya_gonder(s["post"], Path(s["gorsel"]).read_bytes(), s["tur"])
-        s.update(asama="bekliyor", offset=offset, mesaj=mesaj, secilen=None,
-                 bitis=time.time() + config.ONAY_BEKLEME_SAAT * 3600)
-        yaz(s)
-    elif asama == "bekliyor":
-        if time.time() >= s["bitis"]:
-            bitir(s, "Cevap gelmedi, bu post paylaşılmadı.")
-            tg._butonlari_kaldir(s["mesaj"])
+        if gec_kaldi(s, simdi):
+            bitir(s, "Paylaşım saati kaçırıldı, bu post atlandı.")
             return
-        updates = tg._cagir("getUpdates", timeout=60, data={
-            "offset": s["offset"], "timeout": 30, "allowed_updates": tg.GUNCELLEME_TURLERI})
-        for u in updates:
-            cb = u.get("callback_query")
-            m = (cb or {}).get("message") or u.get("message") or {}
-            uygun = str(m.get("chat", {}).get("id")) == str(config.TG_CHAT_ID)
-            if cb:
-                uygun = uygun and m.get("message_id") == s["mesaj"] and not s["secilen"]
-                etiket = cb.get("data")
-                uygun = uygun and etiket in ("onay", "iptal", "metin", "gorsel", "ikisi")
-                if uygun:
-                    s["secilen"] = etiket
-                    if etiket in ("onay", "iptal"):
-                        s.update(asama="karar", cevap="", buton=etiket)
-                s["offset"] = u["update_id"] + 1
-                yaz(s)  # Telegram bir sonraki offset ile okundu saymadan önce sakla.
-                tg._cagir("answerCallbackQuery", data={"callback_query_id": cb["id"],
-                          "text": "Tamam" if uygun else "Bu eski bir mesaj."})
-                if uygun:
-                    tg._butonlari_kaldir(s["mesaj"])
-                    if etiket in tg.DEGISIKLIK_SORUSU:
-                        tg.bilgi(tg.DEGISIKLIK_SORUSU[etiket])
-            else:
-                if uygun and m.get("text"):
-                    s.update(asama="karar", cevap=m["text"], buton=s["secilen"])
-                s["offset"] = u["update_id"] + 1
-                yaz(s)
-            if s["asama"] == "karar":
-                break
-    elif asama == "karar":
-        etiket = s["buton"]
-        karar = ({"etiket": etiket, "metin_istegi": s["cevap"], "gorsel_istegi": s["cevap"]}
-                 if etiket else main.cevabi_sinifla(s["cevap"]))
-        etiket = karar["etiket"]
-        if etiket == "iptal":
-            bitir(s, "Tamam, bu post paylaşılmadı.")
-        elif etiket == "onay":
-            s["asama"] = "yayinlaniyor"
-            yaz(s)  # Belirsiz gönderimler otomatik tekrarlanmaz.
-            post_id = main.linkedin.paylas(s["post"], Path(s["gorsel"]).read_bytes())
-            s.update(asama="yayinlandi", post_id=post_id)
-            yaz(s)
-        elif s["tur"] >= config.MAX_REVIZE:
-            bitir(s, "Revize hakkı doldu, post paylaşılmadı.")
-        else:
-            s.update(asama="revize", karar=karar)
-            yaz(s)
-    elif asama == "revize":
-        karar = s["karar"]
-        post, prompt = s["post"], s["prompt"]
-        if karar["etiket"] in ("metin", "ikisi"):
-            post = main.sohbet(config.MODEL_YAZAR, config.prompt("metin_revize",
-                HABERLER=s["haberler"], POST=post, ISTEK=karar["metin_istegi"] or s["cevap"]))
-            post = main.sinira_indir(post, s["haberler"])
-        gorsel = s["gorsel"]
-        if karar["etiket"] in ("gorsel", "ikisi"):
-            prompt = main.sohbet(config.MODEL_YAZAR, config.prompt("gorsel_revize",
-                POST=post, GORSEL_PROMPT=prompt, ISTEK=karar["gorsel_istegi"] or s["cevap"]))
-            gorsel = str(Path(s["klasor"]) / f"gorsel_revize{s['tur'] + 1}.png")
-            Path(gorsel).write_bytes(main.gorsel_ciz(prompt))
-        s.update(asama="hazir", post=post, prompt=prompt, gorsel=gorsel, tur=s["tur"] + 1)
+        if s["deneme"] >= MAX_URETIM_DENEME:
+            bitir(s, f"Post {MAX_URETIM_DENEME} denemede üretilemedi, bu post atlandı.")
+            return
+        s["deneme"] += 1
+        yaz(s)  # Hata olursa deneme sayısı korunur; üretim sonsuza dek tekrarlanmaz.
+        k, post, gorsel, hatalar = main.hazirla()
+        if hatalar:
+            bitir(s, "Post kalite kontrolünden geçmedi, paylaşılmadı:\n- " + "\n- ".join(hatalar))
+            return
+        s.update(asama="planli", klasor=str(k), post=post, gorsel=str(k / "gorsel.png"))
+        yaz(s)
+        saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
+        tg.onizleme(post, gorsel, f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak.")
+    elif asama == "planli":
+        if simdi < datetime.fromisoformat(s["paylasim"]):
+            return
+        if gec_kaldi(s, simdi):
+            bitir(s, "Paylaşım saati kaçırıldı, bu post atlandı.")
+            return
+        s["asama"] = "yayinlaniyor"
+        yaz(s)  # Belirsiz gönderimler otomatik tekrarlanmaz.
+        post_id = main.linkedin.paylas(s["post"], Path(s["gorsel"]).read_bytes())
+        s.update(asama="yayinlandi", post_id=post_id)
         yaz(s)
     elif asama == "yayinlandi":
         # Geçmişte yinelenen kayıt da engellenir.
@@ -129,7 +100,8 @@ def adim(s):
             gecmis = []
         if not any(x["post"] == s["post"] for x in gecmis):
             main.gecmise_ekle(s["post"])
-        bitir(s, "LinkedIn'de paylaşıldı ✅")
+        link = f"\nhttps://www.linkedin.com/feed/update/{s['post_id']}/" if s.get("post_id") else ""
+        bitir(s, "LinkedIn'de paylaşıldı ✅" + link)
     elif asama == "yayinlaniyor":
         bitir(s, "LinkedIn gönderiminin sonucu belirsiz. Çift paylaşımı önlemek için durduruldu. Profilinizi kontrol edin.")
 
@@ -143,20 +115,21 @@ def calis():
         for ad in ("OPENAI_API_KEY", "TG_TOKEN", "TG_CHAT_ID", "LI_TOKEN", "LI_PERSON_URN"):
             if not getattr(config, ad):
                 raise RuntimeError(f"Eksik ayar: {ad}")
-        s = oku()
-        if not s:
-            s = {"asama": "bitti", "sonraki": sonraki(datetime.now(SAAT)).isoformat()}
-            yaz(s)
+        s = gecis(oku())
         main.log(f"Sunucu hazır. Sonraki çalışma: {s['sonraki']}")
         hata_bildirildi = False
         while True:
             try:
+                simdi = datetime.now(SAAT)
                 if s["asama"] == "bitti":
-                    if datetime.now(SAAT) < datetime.fromisoformat(s["sonraki"]):
+                    if simdi < datetime.fromisoformat(s["sonraki"]):
                         time.sleep(15)
                         continue
-                    s = {"asama": "uretim", "sonraki": sonraki(datetime.now(SAAT)).isoformat()}
+                    s = baslat(s, simdi)
                     yaz(s)
+                elif s["asama"] == "planli" and simdi < datetime.fromisoformat(s["paylasim"]):
+                    time.sleep(15)
+                    continue
                 adim(s)
                 hata_bildirildi = False
             except Exception as exc:
@@ -170,6 +143,20 @@ def calis():
                         pass
                     hata_bildirildi = True
                 time.sleep(60)
+
+
+def gecis(s):
+    """İlk açılış ve onaylı eski sürümden kalan durum için güvenli başlangıç."""
+    simdi = datetime.now(SAAT)
+    if not s:
+        s = {"asama": "bitti", "sonraki": sonraki(simdi).isoformat()}
+        yaz(s)
+    elif s["asama"] in ESKI_ONAY_ASAMALARI or (s["asama"] == "uretim" and "paylasim" not in s):
+        s = {"asama": "bitti", "sonraki": s.get("sonraki") or sonraki(simdi).isoformat()}
+        yaz(s)
+        main.log("Onay bekleyen eski post kapatıldı")
+        tg.bilgi("Onay bekleyen eski post kapatıldı. Bundan sonra paylaşım onaysız ve otomatik.")
+    return s
 
 
 if __name__ == "__main__":

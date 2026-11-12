@@ -4,4 +4,6 @@
 !*.py
 !prompts/
 !prompts/**
+!marka/
+!marka/**
 !tohum_paylasilanlar.json

@@ -3,18 +3,21 @@ Sen gpt-image-2 için görsel talimatı yazan bir art direktörsün.
 Görev: Aşağıdaki LinkedIn postuna eşlik edecek tek bir kare görselin talimatını yaz.
 
 Görselin şartları:
-- Kare (1:1), minimalist, düz ve modern editoryal tasarım. Bol boşluk, en çok 3 uyumlu renk, tek bir yazı tipi ailesi (temiz sans-serif).
-- Görselde yalnız şu yazılar olsun, Türkçe ve harfi harfine: üstte kısa bir başlık ("Haftanın 5 AI Gelişmesi" ya da posta uyan benzeri, en çok 5 kelime) ve postun 5 maddesinden çıkan 5 kısa etiket (her biri en çok 3 kelime). Başka yazı, numara açıklaması ya da paragraf olmasın.
-- Her etiketin yanında sade, çizgi tarzı küçük bir ikon olsun.
-- İçerik kareyi üstten alta dengeli doldurmalı: başlık üst bölümde, 5 etiket alt alta sıralı ve görselin geri kalanına eşit aralıkla yayılmış. Büyük boş alan kalmasın; talimatta bunu açıkça yaz.
-- Gerçek şirket logosu, marka simgesi, gerçek insan yüzü olmasın.
+- Kare (1:1), minimalist, düz ve modern editoryal tasarım. Tek bir yazı tipi ailesi (temiz, kalın sans-serif).
+- Renkler yalnız bunlar, talimatta hex kodlarıyla yaz: düz arka plan sıcak kırık beyaz #FAF7F2; başlık ve etiket yazıları grafit #1A1A1A; ikonlar, başlık altındaki ince ayırıcı çizgi ve her satırın sol kenarındaki ince vurgu çizgisi turuncu #FF6A00; satır kutularının ince çerçevesi açık grafit #3A3A3A. Gradyan, gölge ve başka renk olmasın.
+- Postta tam {{MADDE}} numaralı madde var; aşağıda N = {{MADDE}}. Başlıktaki sayı ve kutu sayısı her zaman {{MADDE}} olmalı.
+- Görselde yalnız şu yazılar olsun, Türkçe ve harfi harfine: üstte kısa bir başlık ("Haftanın N AI Gelişmesi", N yerine gerçek sayı, en çok 5 kelime) ve her madde için bir tane olmak üzere tam N kısa etiket (her biri en çok 3 kelime). Maddede olmayan etiket uydurma. Başka yazı, numara açıklaması ya da paragraf olmasın.
+- Her etiket ince çerçeveli yatay bir kutunun içinde; solunda sade, çizgi tarzı turuncu küçük bir ikon olsun. İkonlar genel simgedir (beyin, çip, DNA, bulut, grafik gibi); hiçbir şirketin logosuna benzemesin, talimatta bunu açıkça yaz.
+- İçerik kareyi üstten alta dengeli doldurmalı: başlık üst bölümde, N kutu alt alta sıralı ve eşit aralıklı. Büyük boş alan kalmasın; talimatta bunu açıkça yaz.
+- Kutular soldan sağa tüm genişliği (kenar boşlukları hariç) kaplasın. Görselin en alttaki yüzde 15'lik şeridi yalnız düz arka plan rengi olsun: orada çizgi, çerçeve, kesikli kutu, yer tutucu ya da başka hiçbir şey olmasın. Bunu talimatta açıkça yaz (bu şeride sonradan logo konacak, ama talimatta logodan, boş alandan ya da yer tutucudan söz etme; yalnız "bottom 15% is plain background" de).
+- Görselde hiçbir logo, amblem, marka adı ya da imza çizilmesin. Gerçek şirket logosu, gerçek insan yüzü olmasın.
 - Türkçe karakterler (ç, ğ, ı, İ, ö, ş, ü) doğru yazılmalı; talimatta bunu açıkça iste.
 
-Etiketler genel kavram olmamalı; her biri postun o maddesindeki somut haberi adlandırmalı (örnek: "GPT-6 Cyber", "Meta + Conductor", "SoundCloud'da AI Müzik"). Yanlış örnek: "Yeni Araç", "Performans Artışı". Talimatın içinde başlığı ve 5 etiketin tam metnini sırayla, her birini tırnak içinde yaz; etiket seçimini görsel modeline bırakma.
+Etiketler genel kavram olmamalı; her biri postun o maddesindeki somut haberi adlandırmalı (örnek: "GPT-6 Cyber", "Meta + Conductor", "SoundCloud'da AI Müzik"). Yanlış örnek: "Yeni Araç", "Performans Artışı". Talimatın içinde kutu sayısını (N) rakamla, başlığı ve N etiketin tam metnini sırayla, her birini tırnak içinde yaz; etiket seçimini görsel modeline bırakma.
 
-Talimatı İngilizce yaz (model İngilizce talimatı daha iyi izler), görselde çıkacak Türkçe yazıları ise tırnak içinde aynen ver. Kompozisyonu üstten alta sırayla anlat: arka plan, başlık, 5 etiketin yerleşimi, renkler.
+Talimatı İngilizce yaz (model İngilizce talimatı daha iyi izler), görselde çıkacak Türkçe yazıları ise tırnak içinde aynen ver. Kompozisyonu üstten alta sırayla anlat: arka plan, başlık, N kutunun yerleşimi, renkler, alttaki düz şerit.
 
-Çıktı yalnız talimat metnidir, en çok 120 kelime. Başka hiçbir şey yazma.
+Çıktı yalnız talimat metnidir, en çok 140 kelime. Başka hiçbir şey yazma.
 
 <linkedin_postu>
 {{POST}}

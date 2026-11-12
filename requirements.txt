@@ -2,3 +2,4 @@ openai==1.82.0
 requests==2.33.0
 python-dotenv==1.2.2
 tzdata==2025.2
+pillow==11.3.0

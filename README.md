@@ -8,19 +8,20 @@ Yerel Windows görevi kapalıdır. Yönetim ayarı `.railway/railway.ts` içinde
 Hesap bilgileri bu ayarda yönetilmez; Railway gizli değişkenlerinde korunur.
 
 `sunucu.py` Linux üzerinde tek süreç olarak çalışır. Pazartesi, çarşamba ve cuma
-Europe/Istanbul 05:00 zamanlamasını kendi yönetir; ayrıca Railway cron kurulmaz.
-İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sırasında
-kaçırılan son görev geri gelince bir defa çalışır; eski görevler topluca üretilmez.
+Europe/Istanbul 05:00'te üretir, aynı gün 08:30'da onaysız paylaşır; ayrıca Railway cron
+kurulmaz. Saatler `URETIM_SAATI`, `PAYLASIM_SAATI` ve `GEC_KALMA_SAAT` (varsayılan 4) ile
+değişir. İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sonrası
+paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Telegram'a yazılır.
+Üretim hatası en çok 3 kez denenir.
 
 - Dockerfile ile Python 3.12; tek kopya, uyku kapalı, yeniden başlatma açık.
 - Kalıcı disk `/data` konumuna bağlanır; `CIKTI_DIR=/data`.
 - Projeye özel OpenAI, Telegram ve LinkedIn ayarları Railway gizli değişkenlerine
   aktarılır. `.env` ve ortak hesap dosyaları yüklenmez.
-- Onay, Telegram okuma konumu, revize ve paylaşım durumu atomik olarak saklanır.
-  Yeniden başlatmada bekleme süresi uzatılmaz. Sonucu belirsiz LinkedIn gönderimi
-  otomatik tekrarlanmaz; kullanıcı profilden kontrol eder.
-- Telegram gönderimi ile durum kaydı arasındaki ani kesinti onay mesajının tekrar
-  gönderilmesine yol açabilir; yalnız son kaydedilmiş mesajın onayı geçerlidir.
+- Aşamalar (`uretim > planli > yayinlaniyor > yayinlandi > bitti`) ve paylaşım saati
+  atomik olarak saklanır. Sonucu belirsiz LinkedIn gönderimi otomatik tekrarlanmaz;
+  kullanıcı profilden kontrol eder.
+- Onaylı eski sürümden kalan bekleyen durum ilk açılışta kapatılır.
 - Taşırken mevcut `paylasilanlar.json` kalıcı diske aktarılır. Yerel zamanlanmış
   görev ve çalışan yerel kopya sunucu açılmadan önce durdurulur.
 - LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
@@ -30,19 +31,23 @@ Kontrol: `python -m unittest test_sunucu -v`. Bu testler dış hizmetlere bağla
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
 Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
-"Haftanın en önemli 5 AI gelişmesi" postunu ve ona uygun bir görseli üretir, Telegram'dan
-onaya gönderir. Cevaba göre metni ya da görseli yeniden yapar (en çok 3 tur), onay gelince
-LinkedIn'de görselli paylaşır. "iptal" ya da 24 saat sessizlik postu paylaşmadan bitirir.
+"Haftanın en önemli 5 AI gelişmesi" postunu ve Orkeflow renklerinde (kırık beyaz, grafit,
+turuncu #FF6A00) bir görsel üretir. Görselin sağ alt köşesine gerçek Orkeflow amblemi
+(`marka/orkeflow-amblem.png`) basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
+sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
+yine kalırsa paylaşılmaz. Geçen post 08:30'da onaysız paylaşılır. Telegram yalnız bilgi verir:
+05:00'te önizleme, paylaşınca link.
 
-n8n akışının (`LinkedIn Otomasyonu (2).json`) Python karşılığıdır. Farklar ve kararlar: `PLAN.md`.
+n8n akışının (`LinkedIn Otomasyonu (2).json`) Python karşılığıdır. İlk kararlar: `PLAN.md`;
+Orkeflow tasarımı ve onaysız akış: `PLAN_orkeflow_otomatik.md`.
 Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek için oraları düzenle.
 
 ## Stack
 
-- Python 3.12, `openai`, `requests`, `python-dotenv`
+- Python 3.12, `openai`, `requests`, `python-dotenv`, `pillow` (amblem)
 - OpenAI: gpt-4.1 + web araması (haber), gpt-4.1 (post, revize), gpt-4.1-mini (görsel talimatı,
-  cevap sınıflandırma), gpt-image-2 (görsel)
-- Telegram Bot API (onay), LinkedIn REST API (paylaşım)
+  tekrar ayıklama), gpt-image-2 (görsel)
+- Telegram Bot API (bilgi), LinkedIn REST API (paylaşım)
 
 ## Kurulum
 
@@ -55,17 +60,13 @@ Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek i
    `http://localhost:8765/callback` yönlendirmesini ekle. Client ID ve Secret'ı `.env`'e yaz,
    `python linkedin_yetki.py` çalıştır. 60 günde bir tekrarla.
 5. Deneme: `python main.py --deneme` (paylaşmaz, `cikti/` klasörüne kaydeder).
-   Son üretilen postu yeniden üretmeden tekrar onaya göndermek: `python main.py --son`.
+   Son üretilen postu yeniden üretmeden paylaşmak: `python main.py --son` (gerçekten paylaşır).
 6. Zamanlama: `powershell -File zamanla.ps1`
 
 ## Çalışma şekli
 
-Görev Zamanlayıcı `main.py`'ı çalıştırır. Program onay gelene kadar açık bekler, bu yüzden
-bilgisayar o sırada açık olmalı. Her koşunun çıktısı `cikti/<tarih>/` altında, akış kaydı
+Canlıda `sunucu.py` çalışır. Yerel `main.py` düz çalıştırılırsa onaysız hemen paylaşır. Her koşunun çıktısı `cikti/<tarih>/` altında, akış kaydı
 `cikti/kayit.log` dosyasında durur.
 
 Paylaşılan postlar `cikti/paylasilanlar.json` dosyasına yazılır. Yeni post yazılmadan önce son 14 günde
 anlatılmış haberler listeden çıkarılır; aynı haber iki kez paylaşılmaz.
-
-Telegram onay mesajında butonlar var: Paylaş, Paylaşma, Metni / Görseli / İkisini de değiştir.
-Değiştir butonundan sonra bot ne değişeceğini sorar. Butonsuz yazılan cevap da yapay zekayla sınıflanır.

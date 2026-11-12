@@ -1,17 +1,20 @@
-"""LinkedIn Otomasyonu: haftanın AI haberleri > post > görsel > Telegram onayı > LinkedIn.
+"""LinkedIn Otomasyonu: haftanın AI haberleri > post > Orkeflow görseli > kalite kontrolü > LinkedIn.
 
 Kullanım:
-  python main.py            tam akış
+  python main.py            tam akış, onaysız paylaşır
   python main.py --deneme   üretir ve cikti/ klasörüne kaydeder; Telegram ve LinkedIn'e dokunmaz
-  python main.py --son      yeniden üretmeden en son postu tekrar onaya gönderir
+  python main.py --son      yeniden üretmeden en son postu kontrol edip paylaşır
 """
 import base64
+import io
 import json
 import re
 import sys
 from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
 from openai import OpenAI
+from PIL import Image
 
 import config
 import linkedin
@@ -39,15 +42,23 @@ def haberleri_bul() -> str:
     bugun = date.today()
     istek = config.prompt("arastirma", TARIH=bugun.isoformat(),
                           BASLANGIC=(bugun - timedelta(days=7)).isoformat())
+    bulunan = []
     for deneme in range(3):
-        cevap = ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek,
+        ek = ("\n\nAlready found, do not repeat these events; find different ones:\n"
+              + "\n".join(m.splitlines()[0] for m in bulunan)) if bulunan else ""
+        cevap = ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek + ek,
                                     tools=[{"type": "web_search_preview"}])
         haberler = son_haftaya_suz(cevap.output_text, bugun - timedelta(days=7))
-        if haberler:
-            return haberler
-        log(f"Güncel haber çıkmadı, yeniden aranıyor ({deneme + 1}/3)")
-        kaydet(config.CIKTI, f"bos_arastirma_{deneme + 1}.txt", cevap.output_text)
-    raise RuntimeError("Üç denemede de son 7 güne ait haber bulunamadı.")
+        bulunan += [m.strip() for m in re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + haberler) if m.strip()]
+        if len(bulunan) >= 5:
+            break
+        log(f"{len(bulunan)} haber var, daha fazlası aranıyor ({deneme + 1}/3)")
+        if not haberler:
+            kaydet(config.CIKTI, f"bos_arastirma_{deneme + 1}.txt", cevap.output_text)
+    if not bulunan:
+        raise RuntimeError("Üç denemede de son 7 güne ait haber bulunamadı.")
+    # Ayrı aramalardan gelen maddeler sırayla yeniden numaralanır.
+    return "\n\n".join(re.sub(r"^\s*\**\d+\.", f"{i}.", m, count=1) for i, m in enumerate(bulunan, 1))
 
 
 def _tarih(m: str) -> date | None:
@@ -64,10 +75,24 @@ def _tarih(m: str) -> date | None:
     return None
 
 
+SAYFA_YOLU = re.compile(r"/(authors?|tags?|topics?|category|section|lists?|directory|wiki)(/|$)", re.I)
+
+
+def kaynak_haber_mi(m: str) -> bool:
+    """Kaynak linki yoksa ya da yazar/etiket/ana sayfaya gidiyorsa madde haber sayılmaz."""
+    url = re.search(r"https?://[^\s)\]]+", m.split("Source", 1)[-1])
+    if not url:
+        return False
+    yol = urlsplit(url.group(0)).path
+    son = yol.strip("/").split("/")[-1]
+    # Haber linkinin son parçası ya başlık (kelime-kelime-kelime) ya da numaralı kimliktir.
+    return (son.count("-") >= 2 or len(re.findall(r"\d", son)) >= 4) and not SAYFA_YOLU.search(yol)
+
+
 def son_haftaya_suz(metin: str, baslangic: date) -> str:
     """Model eski haber de döndürebiliyor; tarihi pencere dışında kalan maddeleri atar."""
     maddeler = re.split(r"\n(?=\s*\**\d+\.\s)", "\n" + metin.strip())
-    kalan = [m.strip() for m in maddeler if (t := _tarih(m)) and t >= baslangic]
+    kalan = [m.strip() for m in maddeler if (t := _tarih(m)) and t >= baslangic and kaynak_haber_mi(m)]
     log(f"{len(kalan)} güncel haber kaldı")
     return "\n\n".join(kalan)
 
@@ -84,31 +109,63 @@ def sinira_indir(post: str, haberler: str) -> str:
     return post
 
 
+AMBLEM = config.PROJE / "marka" / "orkeflow-amblem.png"
+
+
 def gorsel_ciz(talimat: str) -> bytes:
     sonuc = ai.images.generate(model=config.MODEL_GORSEL, prompt=talimat,
                                size="1024x1024", quality="high")
-    return base64.b64decode(sonuc.data[0].b64_json)
+    return amblem_bas(base64.b64decode(sonuc.data[0].b64_json))
 
 
-SINIF_SEMASI = {
-    "type": "json_schema",
-    "json_schema": {"name": "onay_cevabi", "strict": True, "schema": {
-        "type": "object", "additionalProperties": False,
-        "required": ["etiket", "metin_istegi", "gorsel_istegi"],
-        "properties": {
-            "etiket": {"type": "string", "enum": ["onay", "metin", "gorsel", "ikisi", "iptal"]},
-            "metin_istegi": {"type": "string"},
-            "gorsel_istegi": {"type": "string"},
-        }}},
-}
+def amblem_bas(png: bytes, yukseklik: int = 96, bosluk: int = 32) -> bytes:
+    """Orkeflow amblemini görselin sağ alt köşesine bindirir."""
+    zemin = Image.open(io.BytesIO(png)).convert("RGBA")
+    amblem = Image.open(AMBLEM).convert("RGBA")
+    amblem = amblem.resize((round(amblem.width * yukseklik / amblem.height), yukseklik), Image.LANCZOS)
+    zemin.alpha_composite(amblem, (zemin.width - amblem.width - bosluk, zemin.height - yukseklik - bosluk))
+    cikti = io.BytesIO()
+    zemin.convert("RGB").save(cikti, "PNG")
+    return cikti.getvalue()
 
 
-def cevabi_sinifla(cevap: str) -> dict:
-    sonuc = ai.chat.completions.create(
-        model=config.MODEL_KUCUK, response_format=SINIF_SEMASI,
-        messages=[{"role": "system", "content": config.prompt("siniflandirici")},
-                  {"role": "user", "content": cevap}])
-    return json.loads(sonuc.choices[0].message.content)
+def madde_sayisi(post: str) -> int:
+    return len(re.findall(r"\d️?⃣", post))
+
+
+def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
+    """Onay yerine geçen biçim denetimi. Boş liste: paylaşılabilir."""
+    hatalar = []
+    if not post.strip():
+        return ["Post boş."]
+    if len(post) > SINIR:
+        hatalar.append(f"Post {len(post)} karakter, sınır {SINIR}.")
+    madde = madde_sayisi(post)
+    if madde < 3:
+        hatalar.append(f"Numaralı madde sayısı {madde}, en az 3 olmalı.")
+    giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])", post.strip().splitlines()[0])
+    if giris and int(giris.group(1)) != madde:
+        hatalar.append(f"Girişte {giris.group(1)} yazıyor ama {madde} madde var.")
+    if re.search(r"\bYZ\b", post):
+        hatalar.append("Postta 'YZ' geçiyor, 'AI' olmalı.")
+    if "—" in post:
+        hatalar.append("Postta uzun tire var.")
+    if len(re.findall(r"#\w+", post)) > 3:
+        hatalar.append("3'ten fazla hashtag var.")
+    try:
+        resim = Image.open(io.BytesIO(gorsel))
+        if resim.format != "PNG" or resim.size != (1024, 1024):
+            hatalar.append(f"Görsel {resim.format} {resim.size}, 1024x1024 PNG olmalı.")
+    except Exception:
+        hatalar.append("Görsel açılamadı.")
+    try:
+        sinir = (datetime.now() - timedelta(days=14)).isoformat()
+        if any(k["tarih"] >= sinir and k["post"].strip() == post.strip()
+               for k in json.loads(GECMIS.read_text(encoding="utf-8"))):
+            hatalar.append("Aynı post son 14 günde paylaşılmış.")
+    except (FileNotFoundError, ValueError):
+        pass
+    return hatalar
 
 
 GECMIS = config.CIKTI / "paylasilanlar.json"
@@ -179,7 +236,7 @@ def kaydet(klasor, ad: str, icerik) -> None:
 
 
 def son_uretimi_yukle():
-    """En son üretilen postu yeniden onaya göndermek için diskten okur."""
+    """En son üretilen postu yeniden üretmeden paylaşmak için diskten okur."""
     klasorler = sorted(k for k in config.CIKTI.glob("20*") if (k / "gorsel.png").exists())
     if not klasorler:
         raise SystemExit("Daha önce üretilmiş bir post yok.")
@@ -193,15 +250,34 @@ def calis(deneme: bool, son: bool = False) -> None:
     if not config.OPENAI_API_KEY.startswith("sk-"):
         raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
     if son:
-        klasor, haberler, post, gorsel_prompt, gorsel = son_uretimi_yukle()
+        klasor, _, post, _, gorsel = son_uretimi_yukle()
+        hatalar = kalite_kontrol(post, gorsel)
     else:
-        klasor, haberler, post, gorsel_prompt, gorsel = uret()
+        klasor, post, gorsel, hatalar = hazirla()
 
     if deneme:
         log(f"Deneme bitti, çıktı: {klasor}")
         print("\n" + post + f"\n\n({len(post)} karakter)")
+        print("Kalite kontrolü: " + ("geçti" if not hatalar else "; ".join(hatalar)))
         return
-    onay_dongusu(klasor, haberler, post, gorsel_prompt, gorsel)
+    if hatalar:
+        telegram_onay.bilgi("Post kalite kontrolünden geçmedi, paylaşılmadı:\n- " + "\n- ".join(hatalar))
+        return
+    post_id = linkedin.paylas(post, gorsel)
+    gecmise_ekle(post)
+    telegram_onay.onizleme(post, gorsel, "LinkedIn'de paylaşıldı ✅")
+    log(f"Paylaşıldı: {post_id}")
+
+
+def hazirla():
+    """Üretir ve denetler; kalırsa bir kez baştan üretir. (klasor, post, gorsel, hatalar) döner."""
+    for deneme in range(2):
+        klasor, _, post, _, gorsel = uret()
+        hatalar = kalite_kontrol(post, gorsel)
+        if not hatalar:
+            return klasor, post, gorsel, []
+        log(f"Kalite kontrolü geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))
+    return klasor, post, gorsel, hatalar
 
 
 def uret():
@@ -218,7 +294,8 @@ def uret():
     post = sinira_indir(post, haberler)
 
     log("Görsel talimatı yazılıyor")
-    gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt("gorsel_prompt", POST=post))
+    gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt(
+        "gorsel_prompt", POST=post, MADDE=str(madde_sayisi(post))))
 
     log("Görsel çiziliyor")
     gorsel = gorsel_ciz(gorsel_prompt)
@@ -226,54 +303,6 @@ def uret():
     kaydet(klasor, "gorsel_prompt.txt", gorsel_prompt)
     kaydet(klasor, "gorsel.png", gorsel)
     return klasor, haberler, post, gorsel_prompt, gorsel
-
-
-def onay_dongusu(klasor, haberler: str, post: str, gorsel_prompt: str, gorsel: bytes) -> None:
-    for tur in range(config.MAX_REVIZE + 1):
-        offset, mesaj_id = telegram_onay.onaya_gonder(post, gorsel, tur)
-        log("Telegram'dan cevap bekleniyor")
-        buton, cevap = telegram_onay.cevap_bekle(offset, mesaj_id)
-        if cevap is None:
-            telegram_onay.bilgi("Cevap gelmedi, bu post paylaşılmadı.")
-            log("Süre doldu, paylaşılmadı")
-            return
-
-        if buton:
-            karar = {"etiket": buton,
-                     "metin_istegi": cevap if buton in ("metin", "ikisi") else "",
-                     "gorsel_istegi": cevap if buton in ("gorsel", "ikisi") else ""}
-        else:
-            karar = cevabi_sinifla(cevap)
-        log(f"Cevap: {karar['etiket']}")
-        if karar["etiket"] == "onay":
-            post_id = linkedin.paylas(post, gorsel)
-            gecmise_ekle(post)
-            telegram_onay.bilgi("LinkedIn'de paylaşıldı ✅")
-            log(f"Paylaşıldı: {post_id}")
-            return
-        if karar["etiket"] == "iptal":
-            telegram_onay.bilgi("Tamam, bu post paylaşılmadı.")
-            log("Kullanıcı iptal etti")
-            return
-        if tur == config.MAX_REVIZE:
-            break
-
-        if karar["etiket"] in ("metin", "ikisi"):
-            log("Metin revize ediliyor")
-            post = sohbet(config.MODEL_YAZAR, config.prompt(
-                "metin_revize", HABERLER=haberler, POST=post,
-                ISTEK=karar["metin_istegi"] or cevap))
-        if karar["etiket"] in ("gorsel", "ikisi"):
-            log("Görsel revize ediliyor")
-            gorsel_prompt = sohbet(config.MODEL_YAZAR, config.prompt(
-                "gorsel_revize", POST=post, GORSEL_PROMPT=gorsel_prompt,
-                ISTEK=karar["gorsel_istegi"] or cevap))
-            gorsel = gorsel_ciz(gorsel_prompt)
-        kaydet(klasor, f"post_revize{tur + 1}.txt", post)
-        kaydet(klasor, f"gorsel_revize{tur + 1}.png", gorsel)
-
-    telegram_onay.bilgi(f"{config.MAX_REVIZE} revize hakkı doldu, post paylaşılmadı.")
-    log("Revize hakkı doldu")
 
 
 if __name__ == "__main__":
