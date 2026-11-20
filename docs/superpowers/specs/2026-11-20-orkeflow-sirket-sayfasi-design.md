@@ -69,8 +69,9 @@ Tek Railway çalışanı (`sunucu.py`) iki bağımsız **hat** yürütür. Yeni 
 org URN ve org anahtarını verir. Görsel yükleme `owner` alanı yazarla aynı olur. Başka değişiklik yok.
 
 ### `linkedin_yetki.py --sirket`
-`LINKEDIN_ORG_CLIENT_ID/SECRET` ile girer, kapsam `w_organization_social r_organization_admin`
-(uygulamanın aldığı gerçek kapsam adları onaydan sonra Products sekmesinde doğrulanır).
+`LINKEDIN_ORG_CLIENT_ID/SECRET` ile girer, kapsam `LINKEDIN_ORG_SCOPE` (varsayılan
+`w_organization_social rw_organization_admin`; uygulamanın aldığı gerçek kapsam adları onaydan sonra
+Auth sekmesinde doğrulanır ve gerekirse bu değişkenle değiştirilir).
 `organizationAcls?q=roleAssignee&state=APPROVED` ile ADMINISTRATOR ya da CONTENT_ADMIN rolündeki
 sayfaları listeler; Orkeflow sayfasını seçip `LINKEDIN_ORG_URN` ve `LINKEDIN_ORG_ACCESS_TOKEN`
 değerlerini `.env`'e yazar. Kişisel giriş (bayraksız) aynen kalır. Anahtar 60 günde bir yenilenir.
@@ -167,8 +168,8 @@ Liste postunun yazarı, görseli ve kişisel durum dosyası değişmez.
   geçerli. Geçerliyse aşama `bitti`, Telegram'a "İptal edildi, bugün Orkeflow sayfasında paylaşım
   yok" yazılır. Eski düğmeye "Bu önizleme eski" cevabı verilir. Paylaşım başladıysa "Zaten
   paylaşıldı" cevabı verilir. Her düğmeye `answerCallbackQuery` ile cevap verilir.
-- Bota başka okuyucu bağlı değil (yerel görev kapalı); webhook kurulu değilse `getUpdates` çalışır.
-  Açılışta `getWebhookInfo` boş değilse şirket hattı düğmesiz çalışır ve bunu bir kez bildirir.
+- Bota başka okuyucu bağlı değil (yerel görev kapalı). `getUpdates` hata verirse (ör. webhook
+  çakışması) bu kayda bir kez yazılır, şirket hattı düğmesiz devam eder; paylaşım engellenmez.
 
 ## Test (dış servise bağlanmaz)
 
