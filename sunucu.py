@@ -6,12 +6,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import blog
 import config
 import main
 import telegram_onay as tg
 
 SAAT = ZoneInfo("Europe/Istanbul")
 GUNLER = (0, 2, 4, 6)  # Pazartesi, Çarşamba, Cuma, Pazar
+BLOG_GUNU = 6  # Pazar: son haftada yeni blog yazısı varsa o tanıtılır, yoksa AI haberi
 DURUM = config.CIKTI / "sunucu.json"
 
 
@@ -36,6 +38,21 @@ def sonraki(simdi):
             return aday
 
 
+def blog_yazisi(s):
+    """Pazar görevi ise ve son haftada yeni blog yazısı varsa onu döner; yoksa None (AI haberi)."""
+    zaman = datetime.fromisoformat(s["zaman"]) if s.get("zaman") else datetime.now(SAAT)
+    if zaman.weekday() != BLOG_GUNU:
+        return None
+    try:
+        yazi = blog.yeni_yazi()
+    except Exception as exc:
+        main.log(f"Blog akışı okunamadı ({type(exc).__name__}), AI haberine geçiliyor")
+        return None
+    if not yazi:
+        main.log("Son haftada yeni blog yazısı yok, AI haberine geçiliyor")
+    return yazi
+
+
 def bitir(s, mesaj):
     s["asama"] = "bitti"
     yaz(s)
@@ -46,7 +63,12 @@ def bitir(s, mesaj):
 def adim(s):
     asama = s["asama"]
     if asama == "uretim":
-        k, haberler, post, prompt, _ = main.uret()
+        yazi = blog_yazisi(s)
+        if yazi:
+            k, haberler, post, prompt, _ = main.blog_uret(yazi)
+            s["blog_guid"] = yazi["guid"]
+        else:
+            k, haberler, post, prompt, _ = main.uret()
         s.update(asama="hazir", klasor=str(k), haberler=haberler, post=post,
                  prompt=prompt, gorsel=str(k / "gorsel.png"), tur=0)
         yaz(s)
@@ -130,6 +152,8 @@ def adim(s):
             gecmis = []
         if not any(x["post"] == s["post"] for x in gecmis):
             main.gecmise_ekle(s["post"])
+        if s.get("blog_guid"):
+            blog.paylasildi(s["blog_guid"])
         bitir(s, "LinkedIn'de paylaşıldı ✅")
     elif asama == "yayinlaniyor":
         bitir(s, "LinkedIn gönderiminin sonucu belirsiz. Çift paylaşımı önlemek için durduruldu. Profilinizi kontrol edin.")
@@ -156,7 +180,8 @@ def calis():
                     if datetime.now(SAAT) < datetime.fromisoformat(s["sonraki"]):
                         time.sleep(15)
                         continue
-                    s = {"asama": "uretim", "sonraki": sonraki(datetime.now(SAAT)).isoformat()}
+                    s = {"asama": "uretim", "zaman": s["sonraki"],
+                         "sonraki": sonraki(datetime.now(SAAT)).isoformat()}
                     yaz(s)
                 adim(s)
                 hata_bildirildi = False

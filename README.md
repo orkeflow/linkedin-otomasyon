@@ -29,10 +29,17 @@ kaçırılan son görev geri gelince bir defa çalışır; eski görevler topluc
 Kontrol: `python -m unittest test_sunucu -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
-Haftada dört kez (Pazartesi, Çarşamba, Cuma ve Pazar 05:00) bu haftanın AI haberlerini web'de arar,
-"Haftanın en önemli 5 AI gelişmesi" postunu ve ona uygun bir görseli üretir, Telegram'dan
-onaya gönderir. Cevaba göre metni ya da görseli yeniden yapar (en çok 3 tur), onay gelince
-LinkedIn'de görselli paylaşır. "iptal" ya da 24 saat sessizlik postu paylaşmadan bitirir.
+Haftada dört kez (Pazartesi, Çarşamba, Cuma ve Pazar 05:00) çalışır. Haberler sabit 7 gün
+yerine bir önceki haber gününden bu yana aranır (Pzt > Cuma, Çar > Pzt, Cuma > Çar, Paz > Cuma);
+daha önce paylaşılan haberler elenir. "En önemli 5 AI gelişmesi" postunu ve görselini üretir,
+Telegram'dan onaya gönderir. Cevaba göre metni ya da görseli yeniden yapar (en çok 3 tur), onay
+gelince LinkedIn'de görselli paylaşır. "iptal" ya da 24 saat sessizlik postu paylaşmadan bitirir.
+
+Pazar günü önce `https://orkeflow.com/blog/rss.xml` okunur (`BLOG_RSS_URL` ile değişir). Son 7
+günde yayınlanmış ve daha önce paylaşılmamış bir blog yazısı varsa AI haberi yerine o yazıyı
+tanıtan post hazırlanır; görsel olarak sitenin yazı için ürettiği paylaşım görseli kullanılır
+(alınamazsa çizilir). Yeni yazı yoksa ya da akış okunamazsa o Pazar AI haberi çıkar. Paylaşılan
+yazılar `/data/blog_paylasilanlar.json` içinde tutulur; aynı yazı iki kez tanıtılmaz.
 
 n8n akışının (`LinkedIn Otomasyonu (2).json`) Python karşılığıdır. Farklar ve kararlar: `PLAN.md`.
 Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek için oraları düzenle.

@@ -1,4 +1,4 @@
-"""LinkedIn Otomasyonu: haftanın AI haberleri > post > görsel > Telegram onayı > LinkedIn.
+"""LinkedIn Otomasyonu: son AI haberleri (Pazar: yeni blog yazısı) > post > görsel > Telegram onayı > LinkedIn.
 
 Kullanım:
   python main.py            tam akış
@@ -35,19 +35,36 @@ def sohbet(model: str, kullanici: str) -> str:
     return cevap.choices[0].message.content.strip()
 
 
+HABER_GUNLERI = (0, 2, 4)  # Pazartesi, Çarşamba, Cuma (Pazar blog yoksa haber çıkar)
+
+
+def pencere_baslangici(bugun: date) -> date:
+    """Haberler bir önceki haber gününden bu yana aranır; sabit 7 gün değil.
+
+    Pazartesi > Cuma, Çarşamba > Pazartesi, Cuma > Çarşamba, Pazar > Cuma.
+    O gün de dahildir; 05:00'ten sonra çıkan haber kaçmasın. Aynı haber iki kez
+    gelirse tekrarlari_ayikla eler.
+    """
+    for i in range(1, 8):
+        gun = bugun - timedelta(days=i)
+        if gun.weekday() in HABER_GUNLERI:
+            return gun
+    return bugun - timedelta(days=7)
+
+
 def haberleri_bul() -> str:
     bugun = date.today()
-    istek = config.prompt("arastirma", TARIH=bugun.isoformat(),
-                          BASLANGIC=(bugun - timedelta(days=7)).isoformat())
+    baslangic = pencere_baslangici(bugun)
+    istek = config.prompt("arastirma", TARIH=bugun.isoformat(), BASLANGIC=baslangic.isoformat())
     for deneme in range(3):
         cevap = ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek,
                                     tools=[{"type": "web_search_preview"}])
-        haberler = son_haftaya_suz(cevap.output_text, bugun - timedelta(days=7))
+        haberler = son_haftaya_suz(cevap.output_text, baslangic)
         if haberler:
             return haberler
         log(f"Güncel haber çıkmadı, yeniden aranıyor ({deneme + 1}/3)")
         kaydet(config.CIKTI, f"bos_arastirma_{deneme + 1}.txt", cevap.output_text)
-    raise RuntimeError("Üç denemede de son 7 güne ait haber bulunamadı.")
+    raise RuntimeError(f"Üç denemede de {baslangic} sonrasına ait haber bulunamadı.")
 
 
 def _tarih(m: str) -> date | None:
@@ -207,7 +224,7 @@ def calis(deneme: bool, son: bool = False) -> None:
 def uret():
     klasor = config.CIKTI / datetime.now().strftime("%Y-%m-%d_%H%M")
 
-    log("Haftanın AI haberleri aranıyor")
+    log("Son AI haberleri aranıyor")
     haberler = tekrarlari_ayikla(haberleri_bul())
     kaydet(klasor, "haberler.txt", haberler)
 
@@ -226,6 +243,34 @@ def uret():
     kaydet(klasor, "gorsel_prompt.txt", gorsel_prompt)
     kaydet(klasor, "gorsel.png", gorsel)
     return klasor, haberler, post, gorsel_prompt, gorsel
+
+
+def blog_uret(yazi: dict):
+    """Blog yazısını tanıtan postu hazırlar. uret() ile aynı biçimde döner.
+
+    Haber özeti yerine yazının başlığı, özeti ve linki tutulur; revizede bu kullanılır.
+    """
+    import blog
+    klasor = config.CIKTI / (datetime.now().strftime("%Y-%m-%d_%H%M") + "_blog")
+    ozet = f"Blog yazısı: {yazi['baslik']}\nÖzet: {yazi['ozet']}\nLink: {yazi['link']}"
+    kaydet(klasor, "haberler.txt", ozet)
+
+    log(f"Blog tanıtımı yazılıyor: {yazi['link']}")
+    post = sohbet(config.MODEL_YAZAR, config.prompt(
+        "blog_tanitim", BASLIK=yazi["baslik"], OZET=yazi["ozet"], LINK=yazi["link"]))
+    if yazi["link"] not in post:
+        post = f"{post.rstrip()}\n\nYazının tamamı: {yazi['link']}"
+
+    gorsel_prompt = ""
+    gorsel = blog.paylasim_gorseli(yazi["link"])
+    if gorsel is None:
+        log("Sitenin paylaşım görseli alınamadı, görsel çiziliyor")
+        gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt("gorsel_prompt", POST=post))
+        gorsel = gorsel_ciz(gorsel_prompt)
+    kaydet(klasor, "post.txt", post)
+    kaydet(klasor, "gorsel_prompt.txt", gorsel_prompt)
+    kaydet(klasor, "gorsel.png", gorsel)
+    return klasor, ozet, post, gorsel_prompt, gorsel
 
 
 def onay_dongusu(klasor, haberler: str, post: str, gorsel_prompt: str, gorsel: bytes) -> None:

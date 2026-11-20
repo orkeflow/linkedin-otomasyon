@@ -1,4 +1,5 @@
 import json
+from datetime import date, timezone
 import tempfile
 import time
 import unittest
@@ -15,6 +16,7 @@ class SunucuTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.patches = [patch.object(w, "DURUM", self.root / "state.json"),
                         patch.object(w.main, "GECMIS", self.root / "gecmis.json"),
+                        patch.object(w.blog, "GECMIS", self.root / "blog.json"),
                         patch.object(w.tg, "bilgi"), patch.object(w.main, "log")]
         for p in self.patches:
             p.start()
@@ -94,6 +96,58 @@ class SunucuTest(unittest.TestCase):
         s["asama"] = "yayinlandi"
         w.adim(s)
         self.assertEqual(len(json.loads(w.main.GECMIS.read_text(encoding="utf-8"))), 1)
+
+    RSS = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+<item><title>Yeni yazi</title><link>https://orkeflow.com/blog/yeni</link>
+<guid isPermaLink="true">https://orkeflow.com/blog/yeni</guid><description>Ozet &amp; detay</description>
+<pubDate>Thu, 26 Nov 2026 06:00:00 GMT</pubDate></item>
+<item><title>Eski yazi</title><link>https://orkeflow.com/blog/eski</link>
+<guid isPermaLink="true">https://orkeflow.com/blog/eski</guid><description>Eski</description>
+<pubDate>Fri, 06 Nov 2026 06:00:00 GMT</pubDate></item>
+</channel></rss>"""
+
+    def test_haber_penceresi_onceki_haber_gunu(self):
+        p = w.main.pencere_baslangici
+        self.assertEqual(p(date(2026, 11, 23)), date(2026, 11, 20))  # Pzt > Cuma
+        self.assertEqual(p(date(2026, 11, 25)), date(2026, 11, 23))  # Çar > Pzt
+        self.assertEqual(p(date(2026, 11, 27)), date(2026, 11, 25))  # Cuma > Çar
+        self.assertEqual(p(date(2026, 11, 29)), date(2026, 11, 27))  # Paz > Cuma
+
+    def test_blog_yeni_yazi_secimi(self):
+        pazar = datetime(2026, 11, 29, 2, tzinfo=timezone.utc)
+        y = w.blog.yeni_yazi(pazar, self.RSS)
+        self.assertEqual(y["link"], "https://orkeflow.com/blog/yeni")
+        self.assertEqual(y["ozet"], "Ozet & detay")
+        w.blog.paylasildi(y["guid"])
+        self.assertIsNone(w.blog.yeni_yazi(pazar, self.RSS))  # eski yazı 7 günden eski
+
+    def test_pazar_blog_varsa_blog_yoksa_haber(self):
+        yazi = {"guid": "g1", "baslik": "b", "ozet": "o", "link": "https://orkeflow.com/blog/x"}
+        sonuc = (self.root, "ozet", "post", "", b"img")
+        for zaman, yeni, beklenen in [("2026-11-29T05:00:00+03:00", yazi, "blog_uret"),
+                                      ("2026-11-29T05:00:00+03:00", None, "uret"),
+                                      ("2026-11-27T05:00:00+03:00", yazi, "uret")]:
+            with patch.object(w.blog, "yeni_yazi", return_value=yeni), \
+                 patch.object(w.main, "blog_uret", return_value=sonuc) as b, \
+                 patch.object(w.main, "uret", return_value=sonuc) as u:
+                s = {"asama": "uretim", "zaman": zaman, "sonraki": zaman}
+                w.adim(s)
+                (b if beklenen == "blog_uret" else u).assert_called_once()
+                (u if beklenen == "blog_uret" else b).assert_not_called()
+                self.assertEqual(w.oku().get("blog_guid"), "g1" if beklenen == "blog_uret" else None)
+
+    def test_blog_akisi_hata_verirse_haber(self):
+        sonuc = (self.root, "ozet", "post", "", b"img")
+        with patch.object(w.blog, "yeni_yazi", side_effect=OSError), \
+             patch.object(w.main, "uret", return_value=sonuc) as u:
+            w.adim({"asama": "uretim", "zaman": "2026-11-29T05:00:00+03:00"})
+            u.assert_called_once()
+
+    def test_blog_paylasilinca_kaydedilir(self):
+        s = self.durum("yayinlandi")
+        s.update(post_id="urn:post", blog_guid="g1")
+        w.adim(s)
+        self.assertEqual(w.blog.paylasilanlar(), ["g1"])
 
 
 if __name__ == "__main__":
