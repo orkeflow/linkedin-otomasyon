@@ -37,7 +37,8 @@ class Temel(unittest.TestCase):
                         patch.object(w.tg, "guncellemeler", return_value=[]),
                         patch.object(w.tg, "dugme_cevapla"),
                         patch.object(w.config, "TG_CHAT_ID", "111"),
-                        patch.object(w.config, "SIRKET_MOD", "acik")]
+                        patch.object(w.config, "SIRKET_MOD", "acik"),
+                        patch.object(w, "UYARILAN", set())]
         for p in self.patches:
             p.start()
         self.addCleanup(self.tmp.cleanup)
@@ -218,7 +219,7 @@ class SirketHattiTest(Temel):
                 patch.object(w.config, "LI_ORG_TOKEN", "org-t"), \
                 patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:2") as paylas:
             s = self.durum("planli", SIRKET_SAATI)
-            s["konu"] = "k1"
+            s.update(konu="k1", onizlendi=True)
             w.adim(s, w.SIRKET)
             w.adim(s, w.SIRKET)
         self.assertEqual(paylas.call_args.kwargs, {"yazar": "urn:li:organization:9", "anahtar": "org-t"})
@@ -257,7 +258,7 @@ class SirketHattiTest(Temel):
     def test_dugme_okuma_hatasi_paylasimi_engellemez(self):
         self.saat(an(13, 12))
         w.tg.guncellemeler.side_effect = RuntimeError("409")
-        durumlar = {w.SIRKET: self.durum("planli", SIRKET_SAATI)}
+        durumlar = {w.SIRKET: dict(self.durum("planli", SIRKET_SAATI), onizlendi=True)}
         with patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:2") as paylas:
             w.tur([w.SIRKET], durumlar, set(), {})
         paylas.assert_called_once()
@@ -273,6 +274,67 @@ class SirketHattiTest(Temel):
         self.assertEqual(w.oku()["asama"], "yayinlandi")
         self.assertIn(w.SIRKET, bekle)
         self.assertTrue(w.tg.bilgi.call_args.args[0].startswith("Orkeflow sayfası: "))
+
+    def test_onizleme_gitmezse_paylasilmaz(self):
+        self.saat(an(13, 5, 5))
+        w.tg.onizleme.side_effect = RuntimeError("telegram")
+        with self.uretim(), patch.object(w.main.linkedin, "paylas") as paylas:
+            with self.assertRaises(RuntimeError):
+                w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
+            s = w.oku(w.SIRKET_DURUM)
+            self.assertEqual(s["asama"], "planli")
+            self.assertFalse(s.get("onizlendi"))
+            self.saat(an(13, 12, 1))
+            with self.assertRaises(RuntimeError):
+                w.adim(s, w.SIRKET)
+            paylas.assert_not_called()
+            w.tg.onizleme.side_effect = None
+            w.adim(w.oku(w.SIRKET_DURUM), w.SIRKET)  # önizleme bu kez gider, post hemen çıkmaz
+            paylas.assert_not_called()
+        s = w.oku(w.SIRKET_DURUM)
+        self.assertTrue(s["onizlendi"])
+        self.assertEqual(s["paylasim"], "2026-11-13T12:31:00+03:00")
+        self.assertEqual(w.tg.onizleme.call_args.kwargs["dugme"][1], "iptal:2026-11-13T12:31:00+03:00")
+
+    def test_gec_uretimde_iptal_penceresi_birakilir(self):
+        self.saat(an(13, 11, 50))
+        with self.uretim():
+            w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
+        s = w.oku(w.SIRKET_DURUM)
+        self.assertEqual(s["paylasim"], "2026-11-13T12:20:00+03:00")
+        self.assertIn("12:20", w.tg.onizleme.call_args.args[2])
+
+    def test_dugme_okunamazsa_dugmesiz_onizleme_ve_uyari(self):
+        self.saat(an(13, 5, 5))
+        w.tg.guncellemeler.side_effect = RuntimeError("409")
+        durumlar = {w.SIRKET: self.durum("uretim", SIRKET_SAATI)}
+        with self.uretim():
+            w.tur([w.SIRKET], durumlar, set(), {})
+            w.tur([w.SIRKET], durumlar, set(), {})
+        self.assertNotIn("dugme", w.tg.onizleme.call_args.kwargs)
+        self.assertIn("çalışmıyor", w.tg.onizleme.call_args.args[2])
+        uyarilar = [c for c in w.tg.bilgi.call_args_list if "düğme" in c.args[0]]
+        self.assertEqual(len(uyarilar), 1)
+        w.tg.guncellemeler.side_effect = None
+        w.tur([w.SIRKET], durumlar, set(), {})
+        self.assertNotIn("dugme", w.UYARILAN)
+
+    def test_iptal_ve_deneme_modu_konuyu_kullanilmis_sayar(self):
+        s = dict(self.durum("planli", SIRKET_SAATI), konu="k1", onizlendi=True)
+        w.tg.guncellemeler.return_value = [self.dugme(f"iptal:{SIRKET_SAATI}")]
+        w.dugmeleri_oku(s)
+        self.assertEqual(w.sirket.gecmis_oku()[-1]["konu"], "k1")
+        self.assertFalse(w.sirket.gecmis_oku()[-1]["paylasildi"])
+        self.saat(an(13, 5, 5))
+        with patch.object(w.config, "SIRKET_MOD", "onizleme"), \
+                patch.object(w.sirket, "hazirla", return_value=(self.root, {"id": "k2"}, POST + "x", png(), [])):
+            w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
+        self.assertEqual(w.sirket.gecmis_oku()[-1]["konu"], "k2")
+
+    def test_acilista_telegram_hatasi_kisisel_hatti_dusurmez(self):
+        w.tg.bilgi.side_effect = RuntimeError("telegram")
+        with patch.object(w.config, "LI_ORG_TOKEN", ""):
+            self.assertEqual(w.hatlari_kur(), [w.KISISEL])
 
     def test_hatlar_moda_gore_kurulur(self):
         with patch.object(w.config, "SIRKET_MOD", "kapali"):

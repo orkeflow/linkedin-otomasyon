@@ -15,7 +15,10 @@ Kurallar (hepsi zorunlu):
 - Yapı: okurun kendini tanıyacağı tek satırlık açılış (soru ya da tanıdık bir sahne), boş satır, 2-3 kısa paragraf ya da en çok 3 madde (maddeler ✔ ile başlar), boş satır, tek cümlelik davet ve aynı satırın sonunda {{LINK}}, boş satır, en sonda en çok 3 hashtag.
 - {{LINK}} postta tam bir kez geçer, başka link olmaz.
 - Yalnız aşağıdaki bilgi notundaki gerçeklere dayan. Notta olmayan özellik, rakam, müşteri ya da sonuç yazma.
+- Kimin ne yaptığını karıştırma. Sipariş Asistanı postunda okur toptancıdır: siparişi bayi yazar ve "Onayla" düğmesiyle bayi onaylar; toptancı siparişi bildirimle ve panelden görür, gerekirse personeli kontrol eder.
+- Somut yaz: tek bir tanıdık sahne kur (kim, hangi saat, hangi mesaj). "Karışıklık kalmaz", "kolayca", "verimlilik" gibi boş vaatler yerine okurun gününde tam olarak neyin değiştiğini söyle.
 - Fiyat, ücret, indirim yazma. Yüzde ya da "X saat kazandırır" gibi rakam yazma. "Müşterimiz" deme, müşteri hikayesi uydurma.
+- "fiyat", "ücret", "indirim", "kampanya", "yüzde" kelimelerini hiçbir anlamda kullanma; "fiyat teklifi" yerine "teklif" de.
 - Teknik terim ve araç adı kullanma (API, entegrasyon, veritabanı, sunucu, yapay zeka model adları ve benzerleri).
 - "YZ" yazma; gerekirse "yapay zeka" yaz. Uzun tire (—) kullanma.
 - İnsan gibi yaz: kısa cümle, günlük Türkçe, okura "siz" diye hitap et. "Devrim", "oyunun kurallarını değiştiriyor", "heyecan verici" gibi kalıplar kullanma.

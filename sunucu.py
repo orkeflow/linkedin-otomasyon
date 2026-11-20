@@ -22,12 +22,14 @@ SIRKET_DURUM = config.CIKTI / "sirket.json"
 GUNLER = (0, 2, 4)  # Pazartesi, Çarşamba, Cuma
 ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
+IPTAL_PENCERESI = 30  # dakika; Orkeflow önizlemesi paylaşımdan en az bu kadar önce gider
 UYARILAN = set()
 
 
 class Kisisel:
     """Kişisel profil: Çarşamba tek AI haberi, diğer günler haftanın AI gelişmeleri listesi."""
     etiket = ""
+    onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
 
     def durum(self):
         return DURUM
@@ -65,7 +67,9 @@ class Kisisel:
 
 
 class Sirket(Kisisel):
+    """Önizlemesi Telegram'a gitmeyen post paylaşılmaz; iptal için en az IPTAL_PENCERESI süre kalır."""
     etiket = "Orkeflow sayfası: "
+    onizleme_sart = True
 
     def durum(self):
         return SIRKET_DURUM
@@ -81,10 +85,18 @@ class Sirket(Kisisel):
     def onizle(self, s, gorsel):
         if not self.izinli():
             tg.onizleme(s["post"], gorsel, "Orkeflow sayfası örneği. Deneme modu, paylaşılmayacak.")
+            sirket.gecmise_ekle(s["post"], s.get("konu", ""), paylasildi=False)
             return False
+        en_erken = (datetime.now(SAAT) + timedelta(minutes=IPTAL_PENCERESI)).replace(second=0, microsecond=0)
+        if datetime.fromisoformat(s["paylasim"]) < en_erken:
+            s["paylasim"] = en_erken.isoformat()
         saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
-        tg.onizleme(s["post"], gorsel, f"Orkeflow sayfasının postu hazır, {saat}'da kendiliğinden paylaşılacak. "
-                    "İstemiyorsan 'Paylaşma'ya bas.", dugme=("Paylaşma", f"iptal:{s['paylasim']}"))
+        baslik = f"Orkeflow sayfasının postu hazır, {saat}'da kendiliğinden paylaşılacak."
+        if "dugme" in UYARILAN:
+            tg.onizleme(s["post"], gorsel, baslik + " İptal düğmesi şu an çalışmıyor.")
+        else:
+            tg.onizleme(s["post"], gorsel, baslik + " İstemiyorsan 'Paylaşma'ya bas.",
+                        dugme=("Paylaşma", f"iptal:{s['paylasim']}"))
         return True
 
     def izinli(self):
@@ -169,10 +181,11 @@ def adim(s, hat=KISISEL):
             return
         s.update(asama="planli", klasor=str(k), post=post, gorsel=str(k / "gorsel.png"), **ek)
         yaz(s, hat.durum())
-        if not hat.onizle(s, gorsel):
-            s["asama"] = "bitti"
-            yaz(s, hat.durum())
+        onizle_kaydet(s, hat)
     elif asama == "planli":
+        if hat.onizleme_sart and not s.get("onizlendi") and not gec_kaldi(s, simdi):
+            onizle_kaydet(s, hat)  # önceki deneme gitmediyse yeniden; gitmeden paylaşılmaz
+            return
         if simdi < datetime.fromisoformat(s["paylasim"]):
             return
         if gec_kaldi(s, simdi):
@@ -195,6 +208,14 @@ def adim(s, hat=KISISEL):
                  "LinkedIn'den kontrol edin.", hat)
 
 
+def onizle_kaydet(s, hat):
+    """Önizlemeyi yollar ve sonucu yazar. Deneme modunda post burada kapanır."""
+    s["onizlendi"] = hat.onizle(s, Path(s["gorsel"]).read_bytes())
+    if not s["onizlendi"]:
+        s["asama"] = "bitti"
+    yaz(s, hat.durum())
+
+
 def dugmeleri_oku(s):
     """Orkeflow önizlemesindeki 'Paylaşma' düğmesi. Planlı post bekliyorsa iptal eder."""
     hedef, iptal = f"iptal:{s.get('paylasim')}", False
@@ -212,6 +233,7 @@ def dugmeleri_oku(s):
             cevap = "Bu önizleme artık geçerli değil."
         tg.dugme_cevapla(q["id"], cevap)
     if iptal:
+        sirket.gecmise_ekle(s["post"], s.get("konu", ""), paylasildi=False)
         bitir(s, "İptal edildi, bugün paylaşım yok.", SIRKET)
     elif guncel:
         yaz(s, SIRKET_DURUM)
@@ -222,17 +244,23 @@ def ilerlet(hat, s):
     if hat is SIRKET and SIRKET.izinli():
         try:
             dugmeleri_oku(s)
+            UYARILAN.discard("dugme")
         except Exception as exc:
             if "dugme" not in UYARILAN:
-                main.log(f"Telegram düğmeleri okunamadı: {type(exc).__name__}")
                 UYARILAN.add("dugme")
+                main.log(f"Telegram düğmeleri okunamadı: {type(exc).__name__}")
+                try:
+                    tg.bilgi(SIRKET.etiket + "Telegram düğmeleri okunamıyor. 'Paylaşma' düğmesi düzelene kadar çalışmaz.")
+                except Exception:
+                    pass
     simdi = datetime.now(SAAT)
     if s["asama"] == "bitti":
         if simdi < datetime.fromisoformat(s["sonraki"]):
             return s
         s = baslat(s, simdi, hat)
         yaz(s, hat.durum())
-    elif s["asama"] == "planli" and simdi < datetime.fromisoformat(s["paylasim"]):
+    elif (s["asama"] == "planli" and simdi < datetime.fromisoformat(s["paylasim"])
+          and (s.get("onizlendi") or not hat.onizleme_sart)):
         return s
     adim(s, hat)
     return s
@@ -265,7 +293,10 @@ def hatlari_kur():
     if config.SIRKET_MOD == "acik" and not (config.LI_ORG_TOKEN and config.LI_ORG_URN):
         mesaj = "Orkeflow sayfası açık ama sayfa yetkisi yok, şirket hattı kapalı kaldı."
         main.log(mesaj)
-        tg.bilgi(mesaj)
+        try:
+            tg.bilgi(mesaj)
+        except Exception:
+            pass  # açılışta Telegram kesintisi kişisel hattı düşürmesin
         return [KISISEL]
     return [KISISEL, SIRKET]
 

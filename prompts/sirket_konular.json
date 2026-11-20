@@ -36,7 +36,7 @@
   {"id": "google-profil", "baslik": "Google işletme profili", "aci": "Müşteri sizi önce haritada arar. İşletme profilinde çalışma saati, fotoğraf ve güncel bilgilerin eksiksiz olması."},
   {"id": "whatsapp-duzen", "baslik": "WhatsApp'ta düzenli cevap", "aci": "WhatsApp'tan gelen mesajlar arada kaybolabiliyor. Hızlı cevaplar, etiketler ve karşılama mesajıyla düzen kurmak."},
   {"id": "referans-isteme", "baslik": "Tavsiye isteme", "aci": "Memnun müşterinin tavsiyesiyle gelen yeni müşteri en kolay kazanılan müşteridir. Tavsiyeyi ne zaman ve nasıl isteyeceğiniz."},
-  {"id": "duyuru-zamani", "baslik": "Duyuruyu doğru zamanda yapma", "aci": "Kampanya ya da yenilik duyurusu yanlış saatte görülmüyor. Müşterinin mesajı gerçekten okuyacağı zamanı bulmak."},
+  {"id": "duyuru-zamani", "baslik": "Duyuruyu doğru zamanda yapma", "aci": "Yenilik ya da duyuru mesajı yanlış saatte görülmüyor. Müşterinin mesajı gerçekten okuyacağı zamanı bulmak."},
   {"id": "musteri-listesi", "baslik": "Müşteri listesini düzenli tutma", "aci": "Müşteri bilgileri telefonda, defterde, e-postada dağınık. Tek bir düzenli liste tutmanın satışa etkisi."},
   {"id": "sikayet-firsat", "baslik": "Şikayeti fırsata çevirmek", "aci": "Şikayete hızlı ve sahiplenen bir cevap müşteriyi kaybetmek yerine bağlayabilir. Şikayete cevap verirken dikkat edilecekler."},
   {"id": "tesekkur-mesaji", "baslik": "Alışverişten sonra teşekkür", "aci": "Satıştan sonra gelen kısa bir teşekkür mesajı müşterinin aklında kalır. Ne zaman ve nasıl gönderileceği."}

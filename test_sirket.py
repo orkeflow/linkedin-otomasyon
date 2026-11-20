@@ -68,6 +68,12 @@ class SirketTest(unittest.TestCase):
     def test_yanlis_alarm_yok(self):
         # Bayi alıntısındaki rakam ve "müşterileriniz" serbest.
         self.assertEqual(self.hatalar(POST.replace("5 koli", "50 koli")), [])
+        self.assertEqual(self.hatalar(POST.replace("Bu mesajı", "Ücretsiz profil var ama bu mesajı")), [])
+
+    def test_tekil_musteri_ve_yazili_yuzde_yakalanir(self):
+        for kotu in ("Bir müşterimiz geçen ay", "Müşterimiz memnun", "yüzde 30 daha az iş", "Yüzde yüz kontrol"):
+            with self.subTest(kotu=kotu):
+                self.assertTrue(self.hatalar(POST.replace("Bu mesajı", kotu + ". Bu mesajı")))
 
     def test_her_kural_ayri_yakalanir(self):
         kotuler = ["", POST + "x" * 900, POST.replace("https://orkeflow.com", "orkeflow"),
@@ -107,6 +113,13 @@ class SirketTest(unittest.TestCase):
             self.assertEqual(sirket.konu_sec("ipucu")["id"], "b")
             gecmis(("a", "2026-11-06T12:00:00"), ("b", "2026-11-13T12:00:00"), ("c", "2026-11-20T12:00:00"))
             self.assertEqual(sirket.konu_sec("ipucu")["id"], "a")
+
+    def test_paylasilmayan_konu_da_kullanilmis_sayilir(self):
+        konular = {"ipucu": [{"id": "a"}, {"id": "b"}]}
+        with patch.object(sirket, "konulari_oku", return_value=konular):
+            sirket.gecmise_ekle("iptal edilen post", "a", paylasildi=False)
+            self.assertEqual(sirket.konu_sec("ipucu")["id"], "b")
+        self.assertFalse(sirket.gecmis_oku()[0]["paylasildi"])
 
     def test_konu_bankasi_yeterli(self):
         konular = sirket.konulari_oku()
@@ -164,6 +177,14 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(cagir.call_args.args[0], "getUpdates")
         self.assertEqual(cagir.call_args.kwargs["data"]["offset"], 5)
         self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["callback_query"])
+
+    def test_uzun_aciklama_telegram_sinirini_asmaz(self):
+        # Telegram 1024 sınırını UTF-16 birimiyle sayar; emoji iki birimdir.
+        with patch.object(telegram_onay, "_cagir") as cagir:
+            telegram_onay.onizleme("😀" * 700, b"g", "baslik")
+        aciklama = cagir.call_args.kwargs["data"]["caption"]
+        self.assertLessEqual(len(aciklama.encode("utf-16-le")) // 2, 1024)
+        self.assertTrue(aciklama.startswith("baslik"))
 
     def test_eski_dugme_cevabi_hata_firlatmaz(self):
         with patch.object(telegram_onay, "_cagir", side_effect=RuntimeError):

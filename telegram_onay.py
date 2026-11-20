@@ -16,9 +16,16 @@ def _cagir(metot: str, **kw):
     return veri["result"]
 
 
+def _kes(metin: str, sinir: int = 1024) -> str:
+    # Telegram sınırı UTF-16 birimiyle sayar; emoji iki birim tutar.
+    while len(metin.encode("utf-16-le")) // 2 > sinir:
+        metin = metin[:-1]
+    return metin
+
+
 def onizleme(metin: str, gorsel: bytes, baslik: str, dugme: tuple[str, str] | None = None) -> None:
-    """Görseli ve post metnini tek mesajda yollar (açıklama sınırı 1024 karakter). dugme: (yazı, veri)."""
-    veri = {"chat_id": config.TG_CHAT_ID, "caption": f"{baslik}\n\n{metin}"[:1024]}
+    """Görseli ve post metnini tek mesajda yollar (açıklama sınırı 1024). dugme: (yazı, veri)."""
+    veri = {"chat_id": config.TG_CHAT_ID, "caption": _kes(f"{baslik}\n\n{metin}")}
     if dugme:
         veri["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": dugme[0], "callback_data": dugme[1]}]]})
     _cagir("sendPhoto", data=veri, files={"photo": ("gorsel.png", gorsel, "image/png")}, timeout=120)

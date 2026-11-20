@@ -18,9 +18,9 @@ LINK = "https://orkeflow.com"
 GECMIS = config.CIKTI / "sirket_paylasilanlar.json"
 
 YASAKLAR = (
-    (re.compile(r"\d[\d.,]*\s*(TL\b|₺|lira)|₺|\b(fiyat|ücret|indirim)", re.I), "fiyat"),
-    (re.compile(r"%\s*\d|\d\s*%"), "yüzde"),
-    (re.compile(r"müşteri(ler)?imiz", re.I), "uydurma müşteri"),
+    (re.compile(r"\d[\d.,]*\s*(TL\b|₺|lira)|₺|\b(fiyat|ücret(?!siz)|indirim)", re.I), "fiyat"),
+    (re.compile(r"%\s*\d|\d\s*%|\byüzde", re.I), "yüzde"),
+    (re.compile(r"müşteri(lerimiz|miz)", re.I), "uydurma müşteri"),
     (re.compile(r"\b(API|webhook|entegrasyon|veritaban|sunucu|OpenAI|ChatGPT|GPT|Claude|Gemini|Kapso|"
                 r"Railway|n8n|Zapier|Python|LLM|algoritma)", re.I), "teknik terim"),
 )
@@ -37,8 +37,10 @@ def gecmis_oku() -> list:
         return []
 
 
-def gecmise_ekle(post: str, konu: str) -> None:
-    kayitlar = gecmis_oku() + [{"tarih": datetime.now().isoformat(timespec="seconds"), "konu": konu, "post": post}]
+def gecmise_ekle(post: str, konu: str, paylasildi: bool = True) -> None:
+    """Paylaşılmayan (iptal, deneme modu) post da yazılır ki konusu bir sonraki hafta yine seçilmesin."""
+    kayitlar = gecmis_oku() + [{"tarih": datetime.now().isoformat(timespec="seconds"), "konu": konu, "post": post,
+                                "paylasildi": paylasildi}]
     GECMIS.parent.mkdir(parents=True, exist_ok=True)
     GECMIS.write_text(json.dumps(kayitlar[-100:], ensure_ascii=False, indent=1), encoding="utf-8")
 
