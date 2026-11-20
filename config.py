@@ -31,7 +31,10 @@ SIRKET_MOD = os.getenv("SIRKET_MOD", "kapali").strip()
 URETIM_SAATI = os.getenv("URETIM_SAATI", "05:00")
 PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "08:30")
 GEC_KALMA_SAAT = float(os.getenv("GEC_KALMA_SAAT", "4"))
-SIRKET_PAYLASIM_SAATI = os.getenv("SIRKET_PAYLASIM_SAATI", "12:00")
+# Müşteri içeriği (Salı, Perşembe) kişisel profilde bu saatte çıkar.
+SIRKET_PAYLASIM_SAATI = os.getenv("SIRKET_PAYLASIM_SAATI", "08:30")
+# Perşembe tanıtılacak yeni blog yazısı bu akıştan okunur.
+BLOG_RSS = os.getenv("BLOG_RSS", "https://orkeflow.com/blog/rss.xml")
 
 MODEL_ARASTIRMA = "gpt-4.1"
 MODEL_YAZAR = "gpt-4.1"

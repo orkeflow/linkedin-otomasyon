@@ -208,3 +208,14 @@ Liste postunun yazarı, görseli ve kişisel durum dosyası değişmez.
 - Şirket anahtarı 60 gün; bitince hata Telegram'a düşer, `linkedin_yetki.py --sirket` yeniden koşulur.
 - Onaysız şirket postu yanlış iddia içerebilir. Bilgi notu + kalite kontrolü + "Paylaşma" düğmesi
   bunu azaltır, sıfırlamaz.
+
+## Ek: Şirket sayfası iptal, müşteri içeriği kişisel profile (2026-11-20, kullanıcı kararı)
+
+LinkedIn Community Management API başvurusu yapıldı ama kullanıcı şirket sayfası işini iptal etti.
+Müşteri içeriği hattı kişisel profile paylaşır. Kullanıcının onayladığı takvim, hepsi 08:30:
+Pzt AI listesi, Sal Sipariş Asistanı, Çar tek AI haberi, Per yeni blog yazısının tanıtımı (yoksa
+otomasyon/ipucu sırayla), Cum AI listesi. Müşteri içeriği kullanıcının ağzından (birinci tekil).
+Blog akışı: https://orkeflow.com/blog/rss.xml (blog oturumu yayınlar; guid = yazı URL'si,
+description = tek cümle özet; yalnız yayınlanmış yazılar). Son 14 günden eski yazı tanıtılmaz,
+tanıtılan yazı `blog:<guid>` konusuyla geçmişe yazılır. Blog tanıtımında tek link yazının
+kendisidir. `hatlari_kur` artık şirket yetkisi istemez.

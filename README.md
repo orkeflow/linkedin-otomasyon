@@ -27,17 +27,22 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 - LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
   Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
 
-İki hat çalışır. **Kişisel profil**: Pazartesi ve Cuma "Haftanın AI gelişmeleri" listesi, Çarşamba
-haftanın tek önemli AI haberi (`prompts/2b_tek_haber.md`, `prompts/3b_tek_haber_gorsel.md`); 08:30.
-**Orkeflow sayfası** (`sirket.py`): Pazartesi otomasyon, Çarşamba WhatsApp Sipariş Asistanı,
-Cuma müşteri kazanma ipucu; 12:00 (`SIRKET_PAYLASIM_SAATI`). Konular `prompts/sirket_konular.json`
-içinden en uzun süredir kullanılmayan seçilir; tek bilgi kaynağı `prompts/orkeflow_bilgi.md`.
-Fiyat, yüzde, uydurma müşteri, teknik terim kalite kontrolünde yakalanır. Önizleme Telegram'a
-"Paylaşma" düğmesiyle gelir. `SIRKET_MOD`: `kapali` (varsayılan), `onizleme` (üretir, paylaşmaz),
-`acik` (paylaşır). Şirket sayfası ayrı bir LinkedIn uygulaması (yalnız Community Management API)
-ve `python linkedin_yetki.py --sirket` girişi ister. Durum `/data/sirket.json`, geçmiş
+İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım).
+**AI hattı**: Pazartesi ve Cuma "Haftanın AI gelişmeleri" listesi, Çarşamba haftanın tek önemli AI
+haberi (`prompts/2b_tek_haber.md`, `prompts/3b_tek_haber_gorsel.md`).
+**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Salı WhatsApp
+Sipariş Asistanı; Perşembe orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
+yazı varsa onun tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
+`prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
+ağzından. Konular `prompts/sirket_konular.json` içinden en uzun süredir kullanılmayan seçilir; tek
+bilgi kaynağı `prompts/orkeflow_bilgi.md`. Fiyat, yüzde, uydurma müşteri, teknik terim kalite
+kontrolünde yakalanır; postta tek link olur. Önizleme Telegram'a "Paylaşma" düğmesiyle gelir; önizleme
+gitmeden paylaşılmaz, iptal için en az 30 dakika kalır. `SIRKET_MOD`: `kapali` (varsayılan),
+`onizleme` (üretir, paylaşmaz), `acik` (paylaşır). Durum `/data/sirket.json`, geçmiş
 `/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
-Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur otomasyon|siparis_asistani|ipucu`.
+Orkeflow şirket sayfasına paylaşım 2026-11-20'de iptal edildi; `linkedin_yetki.py --sirket` ve
+`LINKEDIN_ORG_*` ayarları ileride gerekirse diye duruyor, kullanılmıyor.
+Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
 
 Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.

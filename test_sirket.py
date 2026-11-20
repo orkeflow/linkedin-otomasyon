@@ -2,6 +2,7 @@ import io
 import json
 import tempfile
 import unittest
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -10,6 +11,22 @@ from PIL import Image
 import linkedin
 import sirket
 import telegram_onay
+
+RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Orkeflow Blog</title>
+<item><title>Yeni yazı</title><link>https://orkeflow.com/blog/yeni-yazi</link>
+<description>Yeni yazının kısa özeti.</description><category>siparis</category>
+<pubDate>Thu, 19 Nov 2026 06:00:00 GMT</pubDate>
+<guid isPermaLink="true">https://orkeflow.com/blog/yeni-yazi</guid></item>
+<item><title>Orta yazı</title><link>https://orkeflow.com/blog/orta-yazi</link>
+<description>Orta yazının özeti.</description>
+<pubDate>Tue, 10 Nov 2026 06:00:00 GMT</pubDate>
+<guid isPermaLink="true">https://orkeflow.com/blog/orta-yazi</guid></item>
+<item><title>Eski yazı</title><link>https://orkeflow.com/blog/eski-yazi</link>
+<description>Eski yazının özeti.</description>
+<pubDate>Mon, 02 Nov 2026 06:00:00 GMT</pubDate>
+<guid isPermaLink="true">https://orkeflow.com/blog/eski-yazi</guid></item>
+</channel></rss>"""
 
 POST = ("Bayileriniz siparişi WhatsApp'tan mı yazıyor?\n\n\"5 koli spagetti, 2 çuval şeker.\"\n\n"
         "Bu mesajı birinin okuyup sisteme girmesi gerekiyor. Müşterileriniz beklemesin.\n\n"
@@ -130,8 +147,63 @@ class SirketTest(unittest.TestCase):
         idler = [k["id"] for liste in konular.values() for k in liste]
         self.assertEqual(len(idler), len(set(idler)))
 
-    def test_turler(self):
-        self.assertEqual(sirket.TURLER, {0: "otomasyon", 2: "siparis_asistani", 4: "ipucu"})
+    def test_sali_siparis_asistani(self):
+        self.assertEqual(sirket.gun_turu(date(2026, 11, 17)), "siparis_asistani")
+
+    def test_persembe_yeni_blog_varsa_blog(self):
+        with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}):
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "blog")
+
+    def test_persembe_blog_yoksa_donusumlu(self):
+        konular = {"otomasyon": [{"id": "o1"}], "ipucu": [{"id": "i1"}], "siparis_asistani": [{"id": "s1"}]}
+        with patch.object(sirket, "yeni_blog", return_value=None), \
+                patch.object(sirket, "konulari_oku", return_value=konular):
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "otomasyon")
+            sirket.gecmise_ekle("p", "o1")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "ipucu")
+            sirket.gecmise_ekle("p2", "i1")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "otomasyon")
+
+    def test_yeni_blog_rss_den_secilir(self):
+        bugun = datetime(2026, 11, 19, 5, tzinfo=timezone.utc)
+        with patch.object(sirket.requests, "get", return_value=MagicMock(status_code=200, text=RSS, ok=True)):
+            yazi = sirket.yeni_blog(bugun)
+            self.assertEqual(yazi["id"], "blog:https://orkeflow.com/blog/yeni-yazi")
+            self.assertEqual(yazi["link"], "https://orkeflow.com/blog/yeni-yazi")
+            self.assertEqual(yazi["baslik"], "Yeni yazı")
+            self.assertIn("özet", yazi["aci"])
+            sirket.gecmise_ekle("paylaşıldı", yazi["id"])
+            self.assertEqual(sirket.yeni_blog(bugun)["id"], "blog:https://orkeflow.com/blog/orta-yazi")
+            sirket.gecmise_ekle("paylaşıldı", "blog:https://orkeflow.com/blog/orta-yazi")
+            self.assertIsNone(sirket.yeni_blog(bugun))  # kalan yazı 14 günden eski
+
+    def test_rss_okunamazsa_blog_yok(self):
+        with patch.object(sirket.requests, "get", side_effect=TimeoutError), patch.object(sirket.main, "log"):
+            self.assertIsNone(sirket.yeni_blog())
+        with patch.object(sirket.requests, "get", return_value=MagicMock(status_code=404, text="", ok=False)), \
+                patch.object(sirket.main, "log"):
+            self.assertIsNone(sirket.yeni_blog())
+
+    def test_blog_tanitimi_blog_linkini_ister(self):
+        yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Bir özet.",
+                "link": "https://orkeflow.com/blog/yeni-yazi"}
+        post = POST.replace("https://orkeflow.com", yazi["link"])
+        self.assertEqual(sirket.kalite_kontrol(post, png(), yazi["link"]), [])
+        self.assertTrue(sirket.kalite_kontrol(POST, png(), yazi["link"]))  # ana sayfa linki yetmez
+        self.assertTrue(sirket.kalite_kontrol(post + " https://orkeflow.com", png(), yazi["link"]))
+        istekler = []
+
+        def sahte(model, metin):
+            istekler.append(metin)
+            return post if len(istekler) == 1 else "talimat"
+        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
+                patch.object(sirket.main, "sohbet", side_effect=sahte), \
+                patch.object(sirket.main, "gorsel_ciz", return_value=png()), patch.object(sirket.main, "log"):
+            _, konu, *_ , hatalar = sirket.hazirla("blog")
+        self.assertEqual(konu["id"], yazi["id"])
+        self.assertIn("Yeni yazı", istekler[0])
+        self.assertIn(yazi["link"], istekler[0])
+        self.assertEqual(hatalar, [])
 
     def test_uret_dogru_talimatlari_kullanir(self):
         istekler = []

@@ -1,18 +1,26 @@
-"""Orkeflow şirket sayfası postu: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
+"""Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
+
+Salı WhatsApp Sipariş Asistanı; Perşembe yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu.
+(Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
 Kullanım:
-  python sirket.py --deneme [--tur otomasyon|siparis_asistani|ipucu]
+  python sirket.py --deneme [--tur otomasyon|siparis_asistani|ipucu|blog]
       üretir, cikti/sirket/ altına kaydeder; Telegram ve LinkedIn'e dokunmaz
 """
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
+import requests
 
 import config
 import main
 
-TURLER = {0: "otomasyon", 2: "siparis_asistani", 4: "ipucu"}  # Pazartesi, Çarşamba, Cuma
+DONUSUMLU = ("otomasyon", "ipucu")  # Perşembe, yeni blog yazısı yoksa sırayla
+BLOG_GUN = 14  # bundan eski blog yazısı tanıtılmaz
 SINIR = 900
 LINK = "https://orkeflow.com"
 GECMIS = config.CIKTI / "sirket_paylasilanlar.json"
@@ -47,25 +55,63 @@ def gecmise_ekle(post: str, konu: str, paylasildi: bool = True) -> None:
 
 def konu_sec(tur: str) -> dict:
     """Hiç kullanılmamış konuyu, yoksa en uzun süredir kullanılmayanı seçer."""
+    son = son_kullanim()
+    return min(konulari_oku()[tur], key=lambda k: son.get(k["id"], ""))
+
+
+def son_kullanim() -> dict:
     son = {}
     for k in gecmis_oku():
         son[k.get("konu")] = max(son.get(k.get("konu"), ""), k["tarih"])
-    return min(konulari_oku()[tur], key=lambda k: son.get(k["id"], ""))
+    return son
+
+
+def yeni_blog(simdi: datetime | None = None) -> dict | None:
+    """Blog akışından son BLOG_GUN içinde yayınlanmış, daha önce tanıtılmamış en yeni yazı."""
+    simdi = simdi or datetime.now(timezone.utc)
+    try:
+        r = requests.get(config.BLOG_RSS, timeout=30)
+        if not r.ok:
+            main.log(f"Blog akışı okunamadı: {r.status_code}")
+            return None
+        kullanilan = son_kullanim()
+        for item in ET.fromstring(r.text).iter("item"):
+            link = (item.findtext("link") or "").strip()
+            kimlik = "blog:" + ((item.findtext("guid") or "").strip() or link)
+            if kimlik in kullanilan or not link.startswith("https://"):
+                continue
+            if simdi - parsedate_to_datetime(item.findtext("pubDate")) > timedelta(days=BLOG_GUN):
+                continue
+            return {"id": kimlik, "baslik": (item.findtext("title") or "").strip(),
+                    "aci": (item.findtext("description") or "").strip(), "link": link}
+    except Exception as exc:
+        main.log(f"Blog akışı okunamadı: {type(exc).__name__}")
+    return None
+
+
+def gun_turu(gun: date) -> str:
+    """Salı Sipariş Asistanı; Perşembe yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
+    if gun.weekday() == 1:
+        return "siparis_asistani"
+    if yeni_blog():
+        return "blog"
+    son, konular = son_kullanim(), konulari_oku()
+    return min(DONUSUMLU, key=lambda tur: max((son.get(k["id"], "") for k in konular[tur]), default=""))
 
 
 def onceki_postlar(adet: int = 4) -> str:
     return "\n\n---\n\n".join(f"[{k['tarih'][:10]}]\n{k['post']}" for k in gecmis_oku()[-adet:]) or "(yok)"
 
 
-def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
-    """Şirket postunun biçim ve içerik yasakları denetimi. Boş liste: paylaşılabilir."""
+def kalite_kontrol(post: str, gorsel: bytes, link: str = LINK) -> list[str]:
+    """Müşteri içeriğinin biçim ve içerik yasakları denetimi. Boş liste: paylaşılabilir."""
     if not post.strip():
         return ["Post boş."]
     hatalar = []
     if len(post) > SINIR:
         hatalar.append(f"Post {len(post)} karakter, sınır {SINIR}.")
-    if post.count(LINK) != 1:
-        hatalar.append(f"{LINK} linki tam bir kez geçmeli.")
+    if post.count(link) != 1 or len(re.findall(r"https?://", post)) != 1:
+        hatalar.append(f"Postta yalnız {link} linki, tam bir kez geçmeli.")
     for kural, ad in YASAKLAR:
         if m := kural.search(post):
             hatalar.append(f"Postta {ad} var: '{m.group(0)}'.")
@@ -89,16 +135,25 @@ def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
 
 def uret(tur: str):
     klasor = config.CIKTI / "sirket" / datetime.now().strftime("%Y-%m-%d_%H%M")
-    konu = konu_sec(tur)
     bilgi = config.prompt("orkeflow_bilgi")
-    main.log(f"Orkeflow postu yazılıyor ({tur}): {konu['baslik']}")
-    post = main.sohbet(config.MODEL_YAZAR, config.prompt(
-        "sirket_post", TUR=tur, KONU=f"{konu['baslik']}: {konu['aci']}", BILGI=bilgi,
-        ONCEKI=onceki_postlar(), LINK=LINK))
-    post = main.sinira_indir(post, bilgi, SINIR, f" Sondaki {LINK} linkini aynen koru.")
-    main.log("Orkeflow görsel talimatı yazılıyor")
+    konu = yeni_blog() if tur == "blog" else None
+    if tur == "blog" and not konu:
+        tur = "ipucu"  # akış bu arada boşaldıysa müşteri içeriğine düş
+    if konu:
+        main.log(f"Blog tanıtımı yazılıyor: {konu['baslik']}")
+        istek = config.prompt("blog_tanitim", BASLIK=konu["baslik"], OZET=konu["aci"], LINK=konu["link"],
+                              BILGI=bilgi, ONCEKI=onceki_postlar())
+    else:
+        konu = konu_sec(tur)
+        main.log(f"Müşteri içeriği yazılıyor ({tur}): {konu['baslik']}")
+        istek = config.prompt("sirket_post", TUR=tur, KONU=f"{konu['baslik']}: {konu['aci']}", BILGI=bilgi,
+                              ONCEKI=onceki_postlar(), LINK=LINK)
+    link = konu.get("link", LINK)
+    post = main.sohbet(config.MODEL_YAZAR, istek)
+    post = main.sinira_indir(post, bilgi, SINIR, f" Sondaki {link} linkini aynen koru.")
+    main.log("Müşteri içeriği görsel talimatı yazılıyor")
     gorsel_prompt = main.sohbet(config.MODEL_KUCUK, config.prompt("sirket_gorsel", POST=post))
-    main.log("Orkeflow görseli çiziliyor")
+    main.log("Müşteri içeriği görseli çiziliyor")
     gorsel = main.gorsel_ciz(gorsel_prompt)
     for ad, icerik in (("konu.txt", json.dumps(konu, ensure_ascii=False)), ("post.txt", post),
                        ("gorsel_prompt.txt", gorsel_prompt), ("gorsel.png", gorsel)):
@@ -110,10 +165,10 @@ def hazirla(tur: str):
     """Üretir ve denetler; kalırsa bir kez baştan üretir. (klasor, konu, post, gorsel, hatalar) döner."""
     for deneme in range(2):
         klasor, konu, post, gorsel = uret(tur)
-        hatalar = kalite_kontrol(post, gorsel)
+        hatalar = kalite_kontrol(post, gorsel, konu.get("link", LINK))
         if not hatalar:
             return klasor, konu, post, gorsel, []
-        main.log(f"Orkeflow postu kalite kontrolünden geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))
+        main.log(f"Müşteri içeriği kalite kontrolünden geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))
     return klasor, konu, post, gorsel, hatalar
 
 
@@ -122,8 +177,8 @@ if __name__ == "__main__":
         raise SystemExit("Yalnız deneme üretimi yapılır: python sirket.py --deneme [--tur ...]. Paylaşımı sunucu yapar.")
     if not config.OPENAI_API_KEY.startswith("sk-"):
         raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
-    tur = sys.argv[sys.argv.index("--tur") + 1] if "--tur" in sys.argv else TURLER.get(date.today().weekday(), "otomasyon")
+    tur = sys.argv[sys.argv.index("--tur") + 1] if "--tur" in sys.argv else gun_turu(date.today())
     klasor, konu, post, _, hatalar = hazirla(tur)
-    main.log(f"Orkeflow denemesi bitti, çıktı: {klasor}")
+    main.log(f"Müşteri içeriği denemesi bitti, çıktı: {klasor}")
     print(f"\nKonu: {konu['baslik']}\n\n{post}\n\n({len(post)} karakter)")
     print("Kalite kontrolü: " + ("geçti" if not hatalar else "; ".join(hatalar)))

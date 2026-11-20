@@ -1,8 +1,8 @@
 """Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok.
 
-Kişisel profil: 05:00 üretir, 08:30'da paylaşır.
-Orkeflow sayfası: kişiselden sonra üretir, 12:00'de paylaşır; Telegram'daki 'Paylaşma' düğmesi iptal eder.
-SIRKET_MOD tam olarak 'acik' değilse Orkeflow sayfasında hiçbir koşulda paylaşım yapılmaz.
+Her ikisi de kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
+AI hattı: Pazartesi, Çarşamba, Cuma. Müşteri içeriği hattı: Salı, Perşembe; Telegram'daki
+'Paylaşma' düğmesi iptal eder. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
 """
 import json
 import os
@@ -19,16 +19,17 @@ import telegram_onay as tg
 SAAT = ZoneInfo("Europe/Istanbul")
 DURUM = config.CIKTI / "sunucu.json"
 SIRKET_DURUM = config.CIKTI / "sirket.json"
-GUNLER = (0, 2, 4)  # Pazartesi, Çarşamba, Cuma
+GUNLER = (0, 2, 4)  # AI hattı: Pazartesi, Çarşamba, Cuma
 ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
-IPTAL_PENCERESI = 30  # dakika; Orkeflow önizlemesi paylaşımdan en az bu kadar önce gider
+IPTAL_PENCERESI = 30  # dakika; müşteri içeriği önizlemesi paylaşımdan en az bu kadar önce gider
 UYARILAN = set()
 
 
 class Kisisel:
     """Kişisel profil: Çarşamba tek AI haberi, diğer günler haftanın AI gelişmeleri listesi."""
     etiket = ""
+    gunler = GUNLER
     onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
 
     def durum(self):
@@ -67,8 +68,10 @@ class Kisisel:
 
 
 class Sirket(Kisisel):
-    """Önizlemesi Telegram'a gitmeyen post paylaşılmaz; iptal için en az IPTAL_PENCERESI süre kalır."""
-    etiket = "Orkeflow sayfası: "
+    """Müşteri içeriği, kişisel profile. Önizlemesi gitmeyen post paylaşılmaz; iptal için en az
+    IPTAL_PENCERESI süre kalır. (Ad ilk tasarımdaki şirket sayfasından kalma.)"""
+    etiket = "Müşteri içeriği: "
+    gunler = (1, 3)  # Salı, Perşembe
     onizleme_sart = True
 
     def durum(self):
@@ -78,20 +81,20 @@ class Sirket(Kisisel):
         return config.SIRKET_PAYLASIM_SAATI
 
     def uret(self, s):
-        tur = sirket.TURLER[datetime.fromisoformat(s["paylasim"]).weekday()]
+        tur = sirket.gun_turu(datetime.fromisoformat(s["paylasim"]).date())
         k, konu, post, gorsel, hatalar = sirket.hazirla(tur)
         return k, post, gorsel, hatalar, {"konu": konu["id"]}
 
     def onizle(self, s, gorsel):
         if not self.izinli():
-            tg.onizleme(s["post"], gorsel, "Orkeflow sayfası örneği. Deneme modu, paylaşılmayacak.")
+            tg.onizleme(s["post"], gorsel, "Müşteri içeriği örneği. Deneme modu, paylaşılmayacak.")
             sirket.gecmise_ekle(s["post"], s.get("konu", ""), paylasildi=False)
             return False
         en_erken = (datetime.now(SAAT) + timedelta(minutes=IPTAL_PENCERESI)).replace(second=0, microsecond=0)
         if datetime.fromisoformat(s["paylasim"]) < en_erken:
             s["paylasim"] = en_erken.isoformat()
         saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
-        baslik = f"Orkeflow sayfasının postu hazır, {saat}'da kendiliğinden paylaşılacak."
+        baslik = f"Müşteri içeriği hazır, {saat}'da profilinde kendiliğinden paylaşılacak."
         if "dugme" in UYARILAN:
             tg.onizleme(s["post"], gorsel, baslik + " İptal düğmesi şu an çalışmıyor.")
         else:
@@ -102,16 +105,12 @@ class Sirket(Kisisel):
     def izinli(self):
         return config.SIRKET_MOD == "acik"
 
-    def paylas(self, s):
-        return main.linkedin.paylas(s["post"], Path(s["gorsel"]).read_bytes(),
-                                    yazar=config.LI_ORG_URN, anahtar=config.LI_ORG_TOKEN)
-
     def gecmise_ekle(self, s):
         if not any(x["post"] == s["post"] for x in sirket.gecmis_oku()):
             sirket.gecmise_ekle(s["post"], s.get("konu", ""))
 
     def paylasildi(self):
-        return "Orkeflow sayfasında paylaşıldı ✅"
+        return "Müşteri içeriği profilinde paylaşıldı ✅"
 
 
 KISISEL, SIRKET = Kisisel(), Sirket()
@@ -138,10 +137,10 @@ def _saate(gun, metin):
     return gun.replace(hour=s, minute=d, second=0, microsecond=0)
 
 
-def sonraki(simdi):
+def sonraki(simdi, gunler=GUNLER):
     for i in range(8):
         aday = _saate(simdi + timedelta(days=i), config.URETIM_SAATI)
-        if aday.weekday() in GUNLER and aday > simdi:
+        if aday.weekday() in gunler and aday > simdi:
             return aday
 
 
@@ -159,7 +158,7 @@ def bitir(s, mesaj, hat=KISISEL):
 def baslat(s, simdi, hat=KISISEL):
     """Zamanı gelen üretimi kurar; paylaşım saati planlanan günün saatidir, şimdinin değil."""
     gun = datetime.fromisoformat(s["sonraki"])
-    return {"asama": "uretim", "sonraki": sonraki(simdi).isoformat(),
+    return {"asama": "uretim", "sonraki": sonraki(simdi, hat.gunler).isoformat(),
             "paylasim": _saate(gun, hat.saat()).isoformat(), "deneme": 0}
 
 
@@ -288,17 +287,7 @@ def tur(hatlar, durumlar, bildirildi, bekle):
 
 
 def hatlari_kur():
-    if config.SIRKET_MOD == "kapali":
-        return [KISISEL]
-    if config.SIRKET_MOD == "acik" and not (config.LI_ORG_TOKEN and config.LI_ORG_URN):
-        mesaj = "Orkeflow sayfası açık ama sayfa yetkisi yok, şirket hattı kapalı kaldı."
-        main.log(mesaj)
-        try:
-            tg.bilgi(mesaj)
-        except Exception:
-            pass  # açılışta Telegram kesintisi kişisel hattı düşürmesin
-        return [KISISEL]
-    return [KISISEL, SIRKET]
+    return [KISISEL] if config.SIRKET_MOD == "kapali" else [KISISEL, SIRKET]
 
 
 def calis():
@@ -324,10 +313,10 @@ def gecis(s, hat=KISISEL):
     """İlk açılış ve onaylı eski sürümden kalan durum için güvenli başlangıç."""
     simdi = datetime.now(SAAT)
     if not s:
-        s = {"asama": "bitti", "sonraki": sonraki(simdi).isoformat()}
+        s = {"asama": "bitti", "sonraki": sonraki(simdi, hat.gunler).isoformat()}
         yaz(s, hat.durum())
     elif s["asama"] in ESKI_ONAY_ASAMALARI or (s["asama"] == "uretim" and "paylasim" not in s):
-        s = {"asama": "bitti", "sonraki": s.get("sonraki") or sonraki(simdi).isoformat()}
+        s = {"asama": "bitti", "sonraki": s.get("sonraki") or sonraki(simdi, hat.gunler).isoformat()}
         yaz(s, hat.durum())
         main.log("Onay bekleyen eski post kapatıldı")
         tg.bilgi("Onay bekleyen eski post kapatıldı. Bundan sonra paylaşım onaysız ve otomatik.")

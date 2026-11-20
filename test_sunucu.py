@@ -157,10 +157,12 @@ class SunucuTest(Temel):
         self.assertEqual(w.gecis(dict(bitti)), bitti)
 
 
-SIRKET_SAATI = "2026-11-13T12:00:00+03:00"
+SIRKET_SAATI = "2026-11-17T08:30:00+03:00"  # Salı
 
 
 class SirketHattiTest(Temel):
+    """Müşteri içeriği hattı: Salı/Perşembe 08:30, kişisel profile."""
+
     def uretim(self):
         return patch.object(w.sirket, "hazirla", return_value=(self.root, {"id": "k1"}, POST, png(), []))
 
@@ -168,44 +170,48 @@ class SirketHattiTest(Temel):
         return {"update_id": no, "callback_query": {"id": kimlik, "data": data,
                                                     "message": {"chat": {"id": int(sohbet)}}}}
 
-    def test_sirket_takvimi(self):
-        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-13T05:00:00+03:00"}, an(13, 5), w.SIRKET)
+    def test_takvim_sali_persembe(self):
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-17T05:00:00+03:00"}, an(17, 5), w.SIRKET)
         self.assertEqual(s["paylasim"], SIRKET_SAATI)
-        self.assertEqual(s["sonraki"], "2026-11-16T05:00:00+03:00")
+        self.assertEqual(s["sonraki"], "2026-11-19T05:00:00+03:00")
+        self.assertEqual(w.sonraki(an(19, 6), w.SIRKET.gunler).isoformat(), "2026-11-24T05:00:00+03:00")
+        self.assertEqual(w.sonraki(an(13, 6)).isoformat(), "2026-11-16T05:00:00+03:00")  # kişisel aynı
 
-    def test_sirket_ilk_acilis(self):
+    def test_ilk_acilis(self):
         self.saat(an(13, 6))
         s = w.gecis({}, w.SIRKET)
-        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-16T05:00:00+03:00"})
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-17T05:00:00+03:00"})
         self.assertEqual(w.oku(w.SIRKET_DURUM), s)
         self.assertFalse(w.DURUM.exists())
 
     def test_uretim_planlar_ve_dugme_koyar(self):
-        self.saat(an(13, 5, 5))
-        with self.uretim() as hazirla, patch.object(w.main.linkedin, "paylas") as paylas:
+        self.saat(an(17, 5, 5))
+        with self.uretim() as hazirla, patch.object(w.main.linkedin, "paylas") as paylas, \
+                patch.object(w.sirket, "gun_turu", return_value="siparis_asistani") as gun_turu:
             w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
             paylas.assert_not_called()
-        hazirla.assert_called_once_with("ipucu")
+        hazirla.assert_called_once_with("siparis_asistani")
+        self.assertEqual(gun_turu.call_args.args[0].isoformat(), "2026-11-17")
         s = w.oku(w.SIRKET_DURUM)
         self.assertEqual((s["asama"], s["konu"]), ("planli", "k1"))
         self.assertEqual(w.tg.onizleme.call_args.kwargs["dugme"], ("Paylaşma", f"iptal:{SIRKET_SAATI}"))
-        self.assertIn("12:00", w.tg.onizleme.call_args.args[2])
+        self.assertIn("08:30", w.tg.onizleme.call_args.args[2])
         self.assertFalse(w.DURUM.exists())
 
     def test_onizleme_modu_asla_paylasmaz(self):
-        self.saat(an(13, 5, 5))
+        self.saat(an(17, 5, 5))
         with patch.object(w.config, "SIRKET_MOD", "onizleme"), self.uretim(), \
                 patch.object(w.main.linkedin, "paylas") as paylas:
             w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
             self.assertEqual(w.oku(w.SIRKET_DURUM)["asama"], "bitti")
             self.assertIn("Deneme modu", w.tg.onizleme.call_args.args[2])
             self.assertNotIn("dugme", w.tg.onizleme.call_args.kwargs)
-            w.adim(self.durum("planli", "2026-11-13T05:00:00+03:00"), w.SIRKET)
+            w.adim(self.durum("planli", "2026-11-17T05:00:00+03:00"), w.SIRKET)
             paylas.assert_not_called()
         self.assertEqual(w.oku(w.SIRKET_DURUM)["asama"], "bitti")
 
     def test_bilinmeyen_mod_paylasmaz(self):
-        self.saat(an(13, 12))
+        self.saat(an(17, 8, 30))
         for mod in ("ACIK", "açık", ""):
             with self.subTest(mod=mod), patch.object(w.config, "SIRKET_MOD", mod), \
                     patch.object(w.main.linkedin, "paylas") as paylas:
@@ -213,19 +219,17 @@ class SirketHattiTest(Temel):
                 w.adim(self.durum("planli", SIRKET_SAATI), w.SIRKET)
                 paylas.assert_not_called()
 
-    def test_saati_gelince_sirket_adina_paylasir(self):
-        self.saat(an(13, 12))
-        with patch.object(w.config, "LI_ORG_URN", "urn:li:organization:9"), \
-                patch.object(w.config, "LI_ORG_TOKEN", "org-t"), \
-                patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:2") as paylas:
+    def test_saati_gelince_kisisel_profilde_paylasir(self):
+        self.saat(an(17, 8, 30))
+        with patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:2") as paylas:
             s = self.durum("planli", SIRKET_SAATI)
             s.update(konu="k1", onizlendi=True)
             w.adim(s, w.SIRKET)
             w.adim(s, w.SIRKET)
-        self.assertEqual(paylas.call_args.kwargs, {"yazar": "urn:li:organization:9", "anahtar": "org-t"})
+        self.assertEqual(paylas.call_args.kwargs, {})  # yazar ve anahtar kişisel varsayılan
         self.assertEqual(w.oku(w.SIRKET_DURUM)["asama"], "bitti")
         self.assertEqual(w.sirket.gecmis_oku()[0]["konu"], "k1")
-        self.assertIn("Orkeflow sayfasında paylaşıldı", w.tg.bilgi.call_args.args[0])
+        self.assertIn("profilinde paylaşıldı", w.tg.bilgi.call_args.args[0])
         self.assertFalse(w.main.GECMIS.exists())
 
     def test_paylasma_dugmesi_iptal_eder(self):
@@ -234,7 +238,7 @@ class SirketHattiTest(Temel):
         d = w.oku(w.SIRKET_DURUM)
         self.assertEqual((d["asama"], d["offset"]), ("bitti", 8))
         w.tg.dugme_cevapla.assert_called_once_with("q1", "İptal edildi.")
-        self.saat(an(13, 12))
+        self.saat(an(17, 8, 30))
         with patch.object(w.main.linkedin, "paylas") as paylas:
             w.tur([w.SIRKET], {w.SIRKET: d}, set(), {})
             paylas.assert_not_called()
@@ -256,7 +260,7 @@ class SirketHattiTest(Temel):
         w.tg.dugme_cevapla.assert_called_once_with("q1", "Zaten paylaşıldı.")
 
     def test_dugme_okuma_hatasi_paylasimi_engellemez(self):
-        self.saat(an(13, 12))
+        self.saat(an(17, 8, 30))
         w.tg.guncellemeler.side_effect = RuntimeError("409")
         durumlar = {w.SIRKET: dict(self.durum("planli", SIRKET_SAATI), onizlendi=True)}
         with patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:2") as paylas:
@@ -264,27 +268,29 @@ class SirketHattiTest(Temel):
         paylas.assert_called_once()
         self.assertEqual(w.oku(w.SIRKET_DURUM)["asama"], "yayinlandi")
 
-    def test_sirket_hatasi_kisisel_hatti_durdurmaz(self):
+    def test_hatasi_kisisel_hatti_durdurmaz(self):
         self.saat(an(13, 8, 30))
         durumlar = {w.SIRKET: self.durum("uretim", SIRKET_SAATI), w.KISISEL: self.durum("planli")}
         bekle = {}
         with patch.object(w.sirket, "hazirla", side_effect=RuntimeError), \
+                patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"), \
                 patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:1"):
             w.tur([w.SIRKET, w.KISISEL], durumlar, set(), bekle)
         self.assertEqual(w.oku()["asama"], "yayinlandi")
         self.assertIn(w.SIRKET, bekle)
-        self.assertTrue(w.tg.bilgi.call_args.args[0].startswith("Orkeflow sayfası: "))
+        self.assertTrue(w.tg.bilgi.call_args.args[0].startswith("Müşteri içeriği: "))
 
     def test_onizleme_gitmezse_paylasilmaz(self):
-        self.saat(an(13, 5, 5))
+        self.saat(an(17, 5, 5))
         w.tg.onizleme.side_effect = RuntimeError("telegram")
-        with self.uretim(), patch.object(w.main.linkedin, "paylas") as paylas:
+        with self.uretim(), patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"), \
+                patch.object(w.main.linkedin, "paylas") as paylas:
             with self.assertRaises(RuntimeError):
                 w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
             s = w.oku(w.SIRKET_DURUM)
             self.assertEqual(s["asama"], "planli")
             self.assertFalse(s.get("onizlendi"))
-            self.saat(an(13, 12, 1))
+            self.saat(an(17, 8, 31))
             with self.assertRaises(RuntimeError):
                 w.adim(s, w.SIRKET)
             paylas.assert_not_called()
@@ -293,22 +299,22 @@ class SirketHattiTest(Temel):
             paylas.assert_not_called()
         s = w.oku(w.SIRKET_DURUM)
         self.assertTrue(s["onizlendi"])
-        self.assertEqual(s["paylasim"], "2026-11-13T12:31:00+03:00")
-        self.assertEqual(w.tg.onizleme.call_args.kwargs["dugme"][1], "iptal:2026-11-13T12:31:00+03:00")
+        self.assertEqual(s["paylasim"], "2026-11-17T09:01:00+03:00")
+        self.assertEqual(w.tg.onizleme.call_args.kwargs["dugme"][1], "iptal:2026-11-17T09:01:00+03:00")
 
     def test_gec_uretimde_iptal_penceresi_birakilir(self):
-        self.saat(an(13, 11, 50))
-        with self.uretim():
+        self.saat(an(17, 8, 20))
+        with self.uretim(), patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"):
             w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
         s = w.oku(w.SIRKET_DURUM)
-        self.assertEqual(s["paylasim"], "2026-11-13T12:20:00+03:00")
-        self.assertIn("12:20", w.tg.onizleme.call_args.args[2])
+        self.assertEqual(s["paylasim"], "2026-11-17T08:50:00+03:00")
+        self.assertIn("08:50", w.tg.onizleme.call_args.args[2])
 
     def test_dugme_okunamazsa_dugmesiz_onizleme_ve_uyari(self):
-        self.saat(an(13, 5, 5))
+        self.saat(an(17, 5, 5))
         w.tg.guncellemeler.side_effect = RuntimeError("409")
         durumlar = {w.SIRKET: self.durum("uretim", SIRKET_SAATI)}
-        with self.uretim():
+        with self.uretim(), patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"):
             w.tur([w.SIRKET], durumlar, set(), {})
             w.tur([w.SIRKET], durumlar, set(), {})
         self.assertNotIn("dugme", w.tg.onizleme.call_args.kwargs)
@@ -325,28 +331,19 @@ class SirketHattiTest(Temel):
         w.dugmeleri_oku(s)
         self.assertEqual(w.sirket.gecmis_oku()[-1]["konu"], "k1")
         self.assertFalse(w.sirket.gecmis_oku()[-1]["paylasildi"])
-        self.saat(an(13, 5, 5))
+        self.saat(an(17, 5, 5))
         with patch.object(w.config, "SIRKET_MOD", "onizleme"), \
+                patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"), \
                 patch.object(w.sirket, "hazirla", return_value=(self.root, {"id": "k2"}, POST + "x", png(), [])):
             w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
         self.assertEqual(w.sirket.gecmis_oku()[-1]["konu"], "k2")
 
-    def test_acilista_telegram_hatasi_kisisel_hatti_dusurmez(self):
-        w.tg.bilgi.side_effect = RuntimeError("telegram")
-        with patch.object(w.config, "LI_ORG_TOKEN", ""):
-            self.assertEqual(w.hatlari_kur(), [w.KISISEL])
-
     def test_hatlar_moda_gore_kurulur(self):
         with patch.object(w.config, "SIRKET_MOD", "kapali"):
             self.assertEqual(w.hatlari_kur(), [w.KISISEL])
-        with patch.object(w.config, "SIRKET_MOD", "onizleme"):
-            self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
-        with patch.object(w.config, "LI_ORG_TOKEN", ""):
-            self.assertEqual(w.hatlari_kur(), [w.KISISEL])
-        self.assertIn("sayfa yetkisi yok", w.tg.bilgi.call_args.args[0])
-        with patch.object(w.config, "LI_ORG_TOKEN", "t"), \
-                patch.object(w.config, "LI_ORG_URN", "urn:li:organization:9"):
-            self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
+        for mod in ("onizleme", "acik"):
+            with patch.object(w.config, "SIRKET_MOD", mod), patch.object(w.config, "LI_ORG_TOKEN", ""):
+                self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
 
 
 class KaliteTest(unittest.TestCase):
