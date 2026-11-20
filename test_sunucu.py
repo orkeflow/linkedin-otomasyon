@@ -32,6 +32,9 @@ class SunucuTest(unittest.TestCase):
         pazar = datetime(2026, 11, 8, 23, tzinfo=w.SAAT)
         self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T05:00:00+03:00")
         self.assertEqual(w.sonraki(w.sonraki(pazar)).weekday(), 2)
+        cuma = datetime(2026, 11, 20, 5, tzinfo=w.SAAT)
+        self.assertEqual(w.sonraki(cuma).isoformat(), "2026-11-22T05:00:00+03:00")
+        self.assertEqual(w.sonraki(w.sonraki(cuma)).weekday(), 0)
 
     def test_kalici_onay_uretim_tekrarlanmaz(self):
         s = self.durum("hazir")

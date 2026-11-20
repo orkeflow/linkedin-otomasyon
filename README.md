@@ -7,8 +7,8 @@ Yerel Windows görevi kapalıdır. Yönetim ayarı `.railway/railway.ts` içinde
 `npm ci` yalnız yönetim SDK'sını kurar. Sunucunun kendisi Python ile çalışır.
 Hesap bilgileri bu ayarda yönetilmez; Railway gizli değişkenlerinde korunur.
 
-`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Pazartesi, çarşamba ve cuma
-Europe/Istanbul 05:00 zamanlamasını kendi yönetir; ayrıca Railway cron kurulmaz.
+`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Pazartesi, çarşamba, cuma ve
+pazar Europe/Istanbul 05:00 zamanlamasını kendi yönetir; ayrıca Railway cron kurulmaz.
 İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sırasında
 kaçırılan son görev geri gelince bir defa çalışır; eski görevler topluca üretilmez.
 
@@ -29,7 +29,7 @@ kaçırılan son görev geri gelince bir defa çalışır; eski görevler topluc
 Kontrol: `python -m unittest test_sunucu -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
-Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
+Haftada dört kez (Pazartesi, Çarşamba, Cuma ve Pazar 05:00) bu haftanın AI haberlerini web'de arar,
 "Haftanın en önemli 5 AI gelişmesi" postunu ve ona uygun bir görseli üretir, Telegram'dan
 onaya gönderir. Cevaba göre metni ya da görseli yeniden yapar (en çok 3 tur), onay gelince
 LinkedIn'de görselli paylaşır. "iptal" ya da 24 saat sessizlik postu paylaşmadan bitirir.

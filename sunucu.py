@@ -11,6 +11,7 @@ import main
 import telegram_onay as tg
 
 SAAT = ZoneInfo("Europe/Istanbul")
+GUNLER = (0, 2, 4, 6)  # Pazartesi, Çarşamba, Cuma, Pazar
 DURUM = config.CIKTI / "sunucu.json"
 
 
@@ -31,7 +32,7 @@ def oku():
 def sonraki(simdi):
     for i in range(8):
         aday = (simdi + timedelta(days=i)).replace(hour=5, minute=0, second=0, microsecond=0)
-        if aday.weekday() in (0, 2, 4) and aday > simdi:
+        if aday.weekday() in GUNLER and aday > simdi:
             return aday
 
 
