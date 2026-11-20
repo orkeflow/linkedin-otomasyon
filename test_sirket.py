@@ -9,6 +9,7 @@ from PIL import Image
 
 import linkedin
 import sirket
+import telegram_onay
 
 POST = ("Bayileriniz siparişi WhatsApp'tan mı yazıyor?\n\n\"5 koli spagetti, 2 çuval şeker.\"\n\n"
         "Bu mesajı birinin okuyup sisteme girmesi gerekiyor. Müşterileriniz beklemesin.\n\n"
@@ -143,6 +144,30 @@ class SirketTest(unittest.TestCase):
             *_, hatalar = sirket.hazirla("ipucu")
         self.assertEqual(uret.call_count, 2)
         self.assertEqual(hatalar, ["Post boş."])
+
+
+class TelegramTest(unittest.TestCase):
+    def test_dugmeli_onizleme(self):
+        with patch.object(telegram_onay, "_cagir") as cagir:
+            telegram_onay.onizleme("metin", b"g", "baslik", dugme=("Paylaşma", "iptal:x"))
+        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["reply_markup"]),
+                         {"inline_keyboard": [[{"text": "Paylaşma", "callback_data": "iptal:x"}]]})
+
+    def test_dugmesiz_onizleme_eskisi_gibi(self):
+        with patch.object(telegram_onay, "_cagir") as cagir:
+            telegram_onay.onizleme("metin", b"g", "baslik")
+        self.assertNotIn("reply_markup", cagir.call_args.kwargs["data"])
+
+    def test_guncellemeler_yalniz_dugme_ister(self):
+        with patch.object(telegram_onay, "_cagir", return_value=[]) as cagir:
+            self.assertEqual(telegram_onay.guncellemeler(5), [])
+        self.assertEqual(cagir.call_args.args[0], "getUpdates")
+        self.assertEqual(cagir.call_args.kwargs["data"]["offset"], 5)
+        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["callback_query"])
+
+    def test_eski_dugme_cevabi_hata_firlatmaz(self):
+        with patch.object(telegram_onay, "_cagir", side_effect=RuntimeError):
+            telegram_onay.dugme_cevapla("q", "x")
 
 
 if __name__ == "__main__":

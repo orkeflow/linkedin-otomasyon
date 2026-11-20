@@ -1,4 +1,6 @@
-"""Telegram yalnız bilgi verir; paylaşım onayı yoktur."""
+"""Telegram bilgi verir. Yalnız Orkeflow önizlemesinde 'Paylaşma' düğmesi vardır."""
+import json
+
 import requests
 
 import config
@@ -14,11 +16,25 @@ def _cagir(metot: str, **kw):
     return veri["result"]
 
 
-def onizleme(metin: str, gorsel: bytes, baslik: str) -> None:
-    """Görseli ve post metnini tek mesajda yollar (açıklama sınırı 1024 karakter)."""
-    _cagir("sendPhoto", data={"chat_id": config.TG_CHAT_ID, "caption": f"{baslik}\n\n{metin}"[:1024]},
-           files={"photo": ("gorsel.png", gorsel, "image/png")}, timeout=120)
+def onizleme(metin: str, gorsel: bytes, baslik: str, dugme: tuple[str, str] | None = None) -> None:
+    """Görseli ve post metnini tek mesajda yollar (açıklama sınırı 1024 karakter). dugme: (yazı, veri)."""
+    veri = {"chat_id": config.TG_CHAT_ID, "caption": f"{baslik}\n\n{metin}"[:1024]}
+    if dugme:
+        veri["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": dugme[0], "callback_data": dugme[1]}]]})
+    _cagir("sendPhoto", data=veri, files={"photo": ("gorsel.png", gorsel, "image/png")}, timeout=120)
 
 
 def bilgi(metin: str) -> None:
     _cagir("sendMessage", data={"chat_id": config.TG_CHAT_ID, "text": metin})
+
+
+def guncellemeler(offset: int) -> list:
+    return _cagir("getUpdates", data={"offset": offset, "timeout": 0,
+                                      "allowed_updates": json.dumps(["callback_query"])})
+
+
+def dugme_cevapla(kimlik: str, metin: str) -> None:
+    try:
+        _cagir("answerCallbackQuery", data={"callback_query_id": kimlik, "text": metin})
+    except Exception:
+        pass  # süresi geçmiş düğmeye cevap verilemez; iş akışını etkilemez
