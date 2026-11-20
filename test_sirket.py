@@ -8,6 +8,12 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 import linkedin
+import sirket
+
+POST = ("Bayileriniz siparişi WhatsApp'tan mı yazıyor?\n\n\"5 koli spagetti, 2 çuval şeker.\"\n\n"
+        "Bu mesajı birinin okuyup sisteme girmesi gerekiyor. Müşterileriniz beklemesin.\n\n"
+        "✔ Ürünleri listenizle eşleştirir.\n✔ Bayi onaylayınca sipariş kaydolur.\n\n"
+        "Konuşalım: https://orkeflow.com\n\n#WhatsApp #Otomasyon")
 
 
 def png(boyut=(1024, 1024), renk=(250, 247, 242)):
@@ -40,6 +46,103 @@ class LinkedinTest(unittest.TestCase):
             _, post, _ = self.paylas()
         self.assertEqual(post.call_args_list[1].kwargs["json"]["author"], "urn:li:person:x")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer kisi-t")
+
+
+class SirketTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for p in (patch.object(sirket, "GECMIS", self.root / "sirket.json"),
+                  patch.object(sirket.main, "GECMIS", self.root / "kisisel.json")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def hatalar(self, post=POST, gorsel=None):
+        return sirket.kalite_kontrol(post, gorsel or png())
+
+    def test_temiz_post_gecer(self):
+        self.assertEqual(self.hatalar(), [])
+
+    def test_yanlis_alarm_yok(self):
+        # Bayi alıntısındaki rakam ve "müşterileriniz" serbest.
+        self.assertEqual(self.hatalar(POST.replace("5 koli", "50 koli")), [])
+
+    def test_her_kural_ayri_yakalanir(self):
+        kotuler = ["", POST + "x" * 900, POST.replace("https://orkeflow.com", "orkeflow"),
+                   POST.replace("Konuşalım:", "Konuşalım https://orkeflow.com"),
+                   POST.replace("Konuşalım", "Kurulum 9.900 TL, konuşalım"),
+                   POST.replace("Konuşalım", "Fiyat için konuşalım"),
+                   POST.replace("Konuşalım", "%40 tasarruf, konuşalım"),
+                   POST.replace("Konuşalım", "Müşterilerimiz memnun, konuşalım"),
+                   POST.replace("eşleştirir", "API ile eşleştirir"),
+                   POST.replace("eşleştirir", "OpenAI ile eşleştirir"),
+                   POST.replace("eşleştirir", "veritabanına yazar"),
+                   POST.replace("Bu mesajı", "YZ bu mesajı"),
+                   POST.replace("Bu mesajı", "Bu mesajı — hep"),
+                   POST + " #a #b"]
+        for kotu in kotuler:
+            with self.subTest(kotu=kotu[-60:]):
+                self.assertTrue(self.hatalar(kotu))
+        self.assertTrue(self.hatalar(gorsel=png((512, 512))))
+        self.assertTrue(self.hatalar(gorsel=b"bozuk"))
+
+    def test_tekrar_iki_hesapta_da_yakalanir(self):
+        sirket.main.gecmise_ekle(POST)
+        self.assertTrue(self.hatalar())
+        sirket.main.GECMIS.unlink()
+        sirket.gecmise_ekle(POST, "k1")
+        self.assertTrue(self.hatalar())
+
+    def test_konu_secimi_en_eskiyi_secer(self):
+        konular = {"ipucu": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}
+
+        def gecmis(*kayit):
+            sirket.GECMIS.write_text(json.dumps([{"tarih": t, "konu": k, "post": k} for k, t in kayit]),
+                                     encoding="utf-8")
+        with patch.object(sirket, "konulari_oku", return_value=konular):
+            self.assertEqual(sirket.konu_sec("ipucu")["id"], "a")
+            gecmis(("a", "2026-11-06T12:00:00"))
+            self.assertEqual(sirket.konu_sec("ipucu")["id"], "b")
+            gecmis(("a", "2026-11-06T12:00:00"), ("b", "2026-11-13T12:00:00"), ("c", "2026-11-20T12:00:00"))
+            self.assertEqual(sirket.konu_sec("ipucu")["id"], "a")
+
+    def test_konu_bankasi_yeterli(self):
+        konular = sirket.konulari_oku()
+        self.assertEqual(sorted(konular), ["ipucu", "otomasyon", "siparis_asistani"])
+        for tur, liste in konular.items():
+            self.assertGreaterEqual(len(liste), 10, tur)
+            self.assertTrue(all(k["id"] and k["baslik"] and k["aci"] for k in liste))
+        idler = [k["id"] for liste in konular.values() for k in liste]
+        self.assertEqual(len(idler), len(set(idler)))
+
+    def test_turler(self):
+        self.assertEqual(sirket.TURLER, {0: "otomasyon", 2: "siparis_asistani", 4: "ipucu"})
+
+    def test_uret_dogru_talimatlari_kullanir(self):
+        istekler = []
+
+        def sahte(model, metin):
+            istekler.append(metin)
+            return POST if len(istekler) == 1 else "talimat"
+        with patch.object(sirket.config, "CIKTI", self.root), \
+                patch.object(sirket.main, "sohbet", side_effect=sahte), \
+                patch.object(sirket.main, "gorsel_ciz", return_value=png()), \
+                patch.object(sirket.main, "log"):
+            klasor, konu, post, gorsel = sirket.uret("siparis_asistani")
+        self.assertEqual(post, POST)
+        self.assertIn("Bugünün post türü: siparis_asistani", istekler[0])
+        self.assertIn(konu["baslik"], istekler[0])
+        self.assertIn("Asla yazılmayacaklar", istekler[0])  # bilgi notu
+        self.assertIn("3 adımlık", istekler[1])
+        self.assertTrue((klasor / "gorsel.png").exists() and (klasor / "konu.txt").exists())
+
+    def test_hazirla_kalirsa_bir_kez_yeniden_uretir(self):
+        with patch.object(sirket, "uret", return_value=(self.root, {"id": "k"}, "", png())) as uret, \
+                patch.object(sirket.main, "log"):
+            *_, hatalar = sirket.hazirla("ipucu")
+        self.assertEqual(uret.call_count, 2)
+        self.assertEqual(hatalar, ["Post boş."])
 
 
 if __name__ == "__main__":

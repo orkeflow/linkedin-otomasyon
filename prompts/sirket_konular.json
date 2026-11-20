@@ -1,0 +1,44 @@
+{
+ "otomasyon": [
+  {"id": "teklif-ayni-gun", "baslik": "Teklif isteklerine aynı gün dönüş", "aci": "Formdan ya da e-postadan gelen teklif istekleri yoğun günde bekliyor, bazıları unutuluyor. Otomasyonla her istek geldiği anda kayda girer, ilgili kişiye düşer ve müşteriye aynı gün dönülür."},
+  {"id": "randevu-hatirlatma", "baslik": "Randevu hatırlatma", "aci": "Müşteriler randevuyu unutuyor, boş kalan saatler kayıp. Randevudan önce kendiliğinden hatırlatma gider, müşteri tek dokunuşla onaylar ya da erteler."},
+  {"id": "odeme-takibi", "baslik": "Ödeme ve fatura takibi", "aci": "Vadesi gelen ödemeleri takip etmek birinin her hafta listeyi elden geçirmesini gerektiriyor. Vade yaklaşınca nazik bir hatırlatma kendiliğinden gider, ödeme gelince takip kapanır."},
+  {"id": "eposta-ayirma", "baslik": "Gelen e-postaları ayırma", "aci": "Genel adrese gelen sipariş, şikayet, iş başvurusu ve teklif aynı kutuda karışıyor. Her e-posta konusuna göre ayrılır ve doğru kişiye gider."},
+  {"id": "stok-uyari", "baslik": "Stok azalınca haber", "aci": "Biten ürün ancak müşteri sorunca fark ediliyor. Stok belirlenen seviyenin altına inince ilgili kişiye haber gider."},
+  {"id": "haftalik-rapor", "baslik": "Haftalık rapor", "aci": "Pazartesi sabahları birinin farklı yerlerden bilgi toplayıp rapor hazırlaması gerekiyor. Rapor her hafta kendiliğinden hazırlanıp yöneticinin önüne gelir."},
+  {"id": "karsilama-mesaji", "baslik": "Yeni müşteriyi karşılama", "aci": "Yeni müşteriye hoş geldin mesajı, ilk bilgiler ve sonraki adım bazen gidiyor bazen unutuluyor. Her yeni müşteriye aynı özenle karşılama kendiliğinden gider."},
+  {"id": "basvuru-dagitma", "baslik": "Başvuruları ekibe dağıtma", "aci": "Siteden gelen başvurular tek bir kişinin kutusunda birikiyor, kimin ilgileneceği belirsiz. Başvuru konusuna göre doğru kişiye düşer ve takipte kalır."},
+  {"id": "sik-sorular", "baslik": "Sık sorulan sorulara anında cevap", "aci": "Çalışma saati, kargo durumu, adres gibi aynı sorular günde defalarca soruluyor. Bu sorulara anında cevap gider, ekip yalnız gerçekten ilgilenmesi gereken konuşmalara bakar."},
+  {"id": "tekrar-siparis", "baslik": "Tekrar sipariş hatırlatma", "aci": "Düzenli alan müşteri bazen sipariş vermeyi unutuyor, satış kaçıyor. Alışık olduğu zaman geldiğinde müşteriye kısa bir hatırlatma gider."},
+  {"id": "eksik-evrak", "baslik": "Eksik evrak takibi", "aci": "Müşteriden belge beklerken kimin neyi göndermediği takip edilemiyor. Eksik belge için hatırlatma kendiliğinden gider, tamamlanınca ekibe haber düşer."},
+  {"id": "mesai-disi-talep", "baslik": "Mesai dışında gelen talepler", "aci": "Akşam ve hafta sonu gelen talepler pazartesiye kadar cevapsız kalıyor. Talep alınır, müşteriye ne zaman dönüleceği söylenir, sabah ilk iş ekibin önüne gelir."}
+ ],
+ "siparis_asistani": [
+  {"id": "daginik-siparisler", "baslik": "Dağınık WhatsApp siparişleri", "aci": "Siparişler gün boyu farklı bayilerden WhatsApp'a dağınık geliyor, biri hepsini okuyup tek tek sisteme giriyor. Asistan her mesajı sipariş özetine çevirir, bayi onaylayınca kayda girer."},
+  {"id": "yanlis-urun", "baslik": "Yanlış ürün, eksik kalem", "aci": "Yoğun saatte benzer isimli ürünler karışıyor ya da bir kalem atlanıyor. Asistan ürünleri listeyle eşleştirir, emin olmadığını bayiye sorar, tahmin yürütmez."},
+  {"id": "yogun-sabah", "baslik": "Sabahın yoğun saati", "aci": "Sabah herkes aynı anda sipariş yazıyor, cevaplar gecikiyor, bayi bekliyor. Asistan her bayiye aynı anda cevap verir, özet ve onay hemen gider."},
+  {"id": "gecen-seferki", "baslik": "\"Geçen seferki\" siparişi", "aci": "Bayi 'geçen seferki yağdan 10 koli' yazıyor, personel geçmiş siparişleri aramak zorunda kalıyor. Asistan bayinin önceki siparişlerine bakıp doğru ürünü bulur."},
+  {"id": "olagan-disi-miktar", "baslik": "Yanlış yazılan miktar", "aci": "Bayi 50 yerine 500 yazıyor, fark edilmezse yanlış sevkiyat çıkıyor. Asistan alışılmışın çok üstündeki miktarı önce bayiye sorar, son kararı personel verir."},
+  {"id": "gun-sonu-ozeti", "baslik": "Gün sonu özeti", "aci": "Akşam o gün ne sipariş geldiğini, neyin hazırlanacağını çıkarmak vakit alıyor. Her onaylanan sipariş anında bildirilir, gün sonunda özet hazır gelir."},
+  {"id": "stok-iskonto", "baslik": "Stok ve iskonto sorusu", "aci": "Bayi 'var mı, kaça veriyorsun' diye sorup cevap bekliyor. Asistan stok ve iskontoyu toptancının listesinden hesaplayıp özetle birlikte gönderir."},
+  {"id": "elle-giris", "baslik": "Personelin elle girişten kurtulması", "aci": "Personelin günü WhatsApp'tan okuyup sisteme yazmakla geçiyor. Sipariş onaylanınca kendiliğinden kayda girer, personel kontrol ve sevkiyata odaklanır."},
+  {"id": "mesai-disi-siparis", "baslik": "Mesai dışı sipariş", "aci": "Akşam yazılan sipariş sabaha kadar bekliyor, sabah yığılıyor. Bayi istediği saatte yazar, özetini alır, onaylar; sabah liste hazırdır."},
+  {"id": "mukerrer-siparis", "baslik": "Aynı siparişin iki kez girilmesi", "aci": "Bayi mesajı iki kez gönderiyor ya da iki kez onaylıyor, aynı sipariş iki kez hazırlanıyor. Asistan aynı siparişin ikinci kez kaydedilmesini engeller."},
+  {"id": "tek-panel", "baslik": "Her şey tek sayfada", "aci": "Siparişler WhatsApp'ta, ürünler bir tabloda, bayi listesi başka yerde. Toptancı siparişleri, ürünleri ve bayileri tek sayfadan görür ve yönetir."},
+  {"id": "aliskanlik-degismeden", "baslik": "Bayinin alışkanlığı değişmeden", "aci": "Yeni bir uygulamaya bayileri alıştırmak zor. Bayi WhatsApp'tan her zamanki gibi yazmaya devam eder, değişen yalnız toptancının tarafındaki düzendir."}
+ ],
+ "ipucu": [
+  {"id": "ilk-donus", "baslik": "Talebe hızlı ilk dönüş", "aci": "Bir talep geldiğinde ilk dönen işletme çoğu zaman işi alır. Gelen talebe hızlı ve kısa bir ilk cevap vermenin pratik yolları."},
+  {"id": "teklif-takibi", "baslik": "Teklif sonrası takip", "aci": "Teklif gönderip beklemek birçok işi kaçırır. Teklifin ardından ne zaman ve nasıl kibarca takip edileceği."},
+  {"id": "yorum-isteme", "baslik": "Memnun müşteriden yorum isteme", "aci": "Memnun müşteri kendiliğinden yorum yazmaz. Doğru anda, kolay bir yolla yorum istemenin yolu."},
+  {"id": "eski-musteri", "baslik": "Eski müşteriyi geri çağırma", "aci": "Bir süredir alışveriş yapmayan müşteri unutulmuş değildir, hatırlatılmayı bekler. Kısa ve kişisel bir mesajla geri dönmek."},
+  {"id": "hazir-cevap", "baslik": "Sık sorulana hazır cevap", "aci": "Aynı sorulara her seferinde sıfırdan cevap yazmak zaman yiyor ve cevaplar tutarsız oluyor. En sık sorulan sorulara hazır, net cevaplar hazırlamak."},
+  {"id": "google-profil", "baslik": "Google işletme profili", "aci": "Müşteri sizi önce haritada arar. İşletme profilinde çalışma saati, fotoğraf ve güncel bilgilerin eksiksiz olması."},
+  {"id": "whatsapp-duzen", "baslik": "WhatsApp'ta düzenli cevap", "aci": "WhatsApp'tan gelen mesajlar arada kaybolabiliyor. Hızlı cevaplar, etiketler ve karşılama mesajıyla düzen kurmak."},
+  {"id": "referans-isteme", "baslik": "Tavsiye isteme", "aci": "Memnun müşterinin tavsiyesiyle gelen yeni müşteri en kolay kazanılan müşteridir. Tavsiyeyi ne zaman ve nasıl isteyeceğiniz."},
+  {"id": "duyuru-zamani", "baslik": "Duyuruyu doğru zamanda yapma", "aci": "Kampanya ya da yenilik duyurusu yanlış saatte görülmüyor. Müşterinin mesajı gerçekten okuyacağı zamanı bulmak."},
+  {"id": "musteri-listesi", "baslik": "Müşteri listesini düzenli tutma", "aci": "Müşteri bilgileri telefonda, defterde, e-postada dağınık. Tek bir düzenli liste tutmanın satışa etkisi."},
+  {"id": "sikayet-firsat", "baslik": "Şikayeti fırsata çevirmek", "aci": "Şikayete hızlı ve sahiplenen bir cevap müşteriyi kaybetmek yerine bağlayabilir. Şikayete cevap verirken dikkat edilecekler."},
+  {"id": "tesekkur-mesaji", "baslik": "Alışverişten sonra teşekkür", "aci": "Satıştan sonra gelen kısa bir teşekkür mesajı müşterinin aklında kalır. Ne zaman ve nasıl gönderileceği."}
+ ]
+}
