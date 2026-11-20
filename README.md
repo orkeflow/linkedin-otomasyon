@@ -27,7 +27,19 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 - LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
   Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
 
-Kontrol: `python -m unittest test_sunucu -v`. Bu testler dış hizmetlere bağlanmaz.
+İki hat çalışır. **Kişisel profil**: Pazartesi ve Cuma "Haftanın AI gelişmeleri" listesi, Çarşamba
+haftanın tek önemli AI haberi (`prompts/2b_tek_haber.md`, `prompts/3b_tek_haber_gorsel.md`); 08:30.
+**Orkeflow sayfası** (`sirket.py`): Pazartesi otomasyon, Çarşamba WhatsApp Sipariş Asistanı,
+Cuma müşteri kazanma ipucu; 12:00 (`SIRKET_PAYLASIM_SAATI`). Konular `prompts/sirket_konular.json`
+içinden en uzun süredir kullanılmayan seçilir; tek bilgi kaynağı `prompts/orkeflow_bilgi.md`.
+Fiyat, yüzde, uydurma müşteri, teknik terim kalite kontrolünde yakalanır. Önizleme Telegram'a
+"Paylaşma" düğmesiyle gelir. `SIRKET_MOD`: `kapali` (varsayılan), `onizleme` (üretir, paylaşmaz),
+`acik` (paylaşır). Şirket sayfası ayrı bir LinkedIn uygulaması (yalnız Community Management API)
+ve `python linkedin_yetki.py --sirket` girişi ister. Durum `/data/sirket.json`, geçmiş
+`/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
+Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur otomasyon|siparis_asistani|ipucu`.
+
+Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
 Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
