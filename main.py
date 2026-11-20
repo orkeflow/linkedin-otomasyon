@@ -4,6 +4,7 @@ Kullanım:
   python main.py            tam akış, onaysız paylaşır
   python main.py --deneme   üretir ve cikti/ klasörüne kaydeder; Telegram ve LinkedIn'e dokunmaz
   python main.py --son      yeniden üretmeden en son postu kontrol edip paylaşır
+  python main.py --deneme --tek   Çarşamba biçiminde tek haber postu üretir, paylaşmaz
 """
 import base64
 import io
@@ -23,6 +24,7 @@ import telegram_onay
 
 ai = OpenAI(api_key=config.OPENAI_API_KEY)
 SINIR = 700
+TEK_SINIR = 900
 
 
 def log(mesaj: str) -> None:
@@ -125,15 +127,15 @@ def son_haftaya_suz(metin: str, baslangic: date) -> str:
     return "\n\n".join(kalan)
 
 
-def sinira_indir(post: str, haberler: str) -> str:
-    """Post 700 karakteri aşarsa en çok iki kez kısalttırır."""
+def sinira_indir(post: str, haberler: str, sinir: int = SINIR, ek: str = "") -> str:
+    """Post sınırı aşarsa en çok iki kez kısalttırır."""
     for _ in range(2):
-        if len(post) <= SINIR:
+        if len(post) <= sinir:
             break
         log(f"Post {len(post)} karakter, kısaltılıyor")
         post = sohbet(config.MODEL_YAZAR, config.prompt(
             "metin_revize", HABERLER=haberler, POST=post,
-            ISTEK=f"Postu {SINIR} karakterin altına indir. Yapıyı, maddeleri ve sondaki hashtag'leri koru, yalnız cümleleri kısalt."))
+            ISTEK=f"Postu {sinir} karakterin altına indir. Yapıyı, maddeleri ve sondaki hashtag'leri koru, yalnız cümleleri kısalt." + ek))
     return post
 
 
@@ -161,34 +163,42 @@ def madde_sayisi(post: str) -> int:
     return len(re.findall(r"\d️?⃣", post))
 
 
-def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
-    """Onay yerine geçen biçim denetimi. Boş liste: paylaşılabilir."""
+def gorsel_hatasi(gorsel: bytes) -> str | None:
+    try:
+        resim = Image.open(io.BytesIO(gorsel))
+        if resim.format != "PNG" or resim.size != (1024, 1024):
+            return f"Görsel {resim.format} {resim.size}, 1024x1024 PNG olmalı."
+    except Exception:
+        return "Görsel açılamadı."
+    return None
+
+
+def kalite_kontrol(post: str, gorsel: bytes, tur: str = "liste") -> list[str]:
+    """Onay yerine geçen biçim denetimi. Boş liste: paylaşılabilir. tur: liste ya da tek."""
     hatalar = []
     if not post.strip():
         return ["Post boş."]
-    if len(post) > SINIR:
-        hatalar.append(f"Post {len(post)} karakter, sınır {SINIR}.")
-    madde = madde_sayisi(post)
-    if madde < 3:
-        hatalar.append(f"Numaralı madde sayısı {madde}, en az 3 olmalı.")
-    giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])", post.strip().splitlines()[0])
-    if giris and int(giris.group(1)) != madde:
-        hatalar.append(f"Girişte {giris.group(1)} yazıyor ama {madde} madde var.")
+    sinir = SINIR if tur == "liste" else TEK_SINIR
+    if len(post) > sinir:
+        hatalar.append(f"Post {len(post)} karakter, sınır {sinir}.")
+    if tur == "liste":
+        madde = madde_sayisi(post)
+        if madde < 3:
+            hatalar.append(f"Numaralı madde sayısı {madde}, en az 3 olmalı.")
+        giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])", post.strip().splitlines()[0])
+        if giris and int(giris.group(1)) != madde:
+            hatalar.append(f"Girişte {giris.group(1)} yazıyor ama {madde} madde var.")
     if re.search(r"\bYZ\b", post):
         hatalar.append("Postta 'YZ' geçiyor, 'AI' olmalı.")
     if "—" in post:
         hatalar.append("Postta uzun tire var.")
     if len(re.findall(r"#\w+", post)) > 3:
         hatalar.append("3'ten fazla hashtag var.")
+    if hata := gorsel_hatasi(gorsel):
+        hatalar.append(hata)
     try:
-        resim = Image.open(io.BytesIO(gorsel))
-        if resim.format != "PNG" or resim.size != (1024, 1024):
-            hatalar.append(f"Görsel {resim.format} {resim.size}, 1024x1024 PNG olmalı.")
-    except Exception:
-        hatalar.append("Görsel açılamadı.")
-    try:
-        sinir = (datetime.now() - timedelta(days=14)).isoformat()
-        if any(k["tarih"] >= sinir and k["post"].strip() == post.strip()
+        sinir_tarih = (datetime.now() - timedelta(days=14)).isoformat()
+        if any(k["tarih"] >= sinir_tarih and k["post"].strip() == post.strip()
                for k in json.loads(GECMIS.read_text(encoding="utf-8"))):
             hatalar.append("Aynı post son 14 günde paylaşılmış.")
     except (FileNotFoundError, ValueError):
@@ -272,14 +282,15 @@ def son_uretimi_yukle():
     return k, oku("haberler.txt"), oku("post.txt"), oku("gorsel_prompt.txt"), (k / "gorsel.png").read_bytes()
 
 
-def calis(deneme: bool, son: bool = False) -> None:
+def calis(deneme: bool, son: bool = False, tur: str = "liste") -> None:
     if not config.OPENAI_API_KEY.startswith("sk-"):
         raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
     if son:
         klasor, _, post, _, gorsel = son_uretimi_yukle()
-        hatalar = kalite_kontrol(post, gorsel)
+        tur = (klasor / "tur.txt").read_text(encoding="utf-8") if (klasor / "tur.txt").exists() else "liste"
+        hatalar = kalite_kontrol(post, gorsel, tur)
     else:
-        klasor, post, gorsel, hatalar = hazirla()
+        klasor, post, gorsel, hatalar = hazirla(tur)
 
     if deneme:
         log(f"Deneme bitti, çıktı: {klasor}")
@@ -295,36 +306,39 @@ def calis(deneme: bool, son: bool = False) -> None:
     log(f"Paylaşıldı: {post_id}")
 
 
-def hazirla():
+def hazirla(tur: str = "liste"):
     """Üretir ve denetler; kalırsa bir kez baştan üretir. (klasor, post, gorsel, hatalar) döner."""
     for deneme in range(2):
-        klasor, _, post, _, gorsel = uret()
-        hatalar = kalite_kontrol(post, gorsel)
+        klasor, _, post, _, gorsel = uret(tur)
+        hatalar = kalite_kontrol(post, gorsel, tur)
         if not hatalar:
             return klasor, post, gorsel, []
         log(f"Kalite kontrolü geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))
     return klasor, post, gorsel, hatalar
 
 
-def uret():
+def uret(tur: str = "liste"):
+    """tur 'liste': haftanın AI gelişmeleri; 'tek': haftanın tek önemli AI gelişmesi (Çarşamba)."""
+    tek = tur == "tek"
     klasor = config.CIKTI / datetime.now().strftime("%Y-%m-%d_%H%M")
 
     log("Haftanın AI haberleri aranıyor")
     haberler = haberleri_bul()
     kaydet(klasor, "haberler.txt", haberler)
 
-    log("Post yazılıyor")
+    log("Post yazılıyor" + (" (tek haber)" if tek else ""))
     post = sohbet(config.MODEL_YAZAR, config.prompt(
-        "post_yazari", TARIH=date.today().isoformat(), HABERLER=haberler,
+        "tek_haber" if tek else "post_yazari", TARIH=date.today().isoformat(), HABERLER=haberler,
         ONCEKI=onceki_postlar()))
-    post = sinira_indir(post, haberler)
+    post = sinira_indir(post, haberler, TEK_SINIR if tek else SINIR)
 
     log("Görsel talimatı yazılıyor")
-    gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt(
-        "gorsel_prompt", POST=post, MADDE=str(madde_sayisi(post))))
+    gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt("tek_haber_gorsel", POST=post) if tek else
+                           config.prompt("gorsel_prompt", POST=post, MADDE=str(madde_sayisi(post))))
 
     log("Görsel çiziliyor")
     gorsel = gorsel_ciz(gorsel_prompt)
+    kaydet(klasor, "tur.txt", tur)
     kaydet(klasor, "post.txt", post)
     kaydet(klasor, "gorsel_prompt.txt", gorsel_prompt)
     kaydet(klasor, "gorsel.png", gorsel)
@@ -332,4 +346,4 @@ def uret():
 
 
 if __name__ == "__main__":
-    calis(deneme="--deneme" in sys.argv, son="--son" in sys.argv)
+    calis(deneme="--deneme" in sys.argv, son="--son" in sys.argv, tur="tek" if "--tek" in sys.argv else "liste")

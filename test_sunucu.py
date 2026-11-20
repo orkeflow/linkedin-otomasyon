@@ -167,6 +167,37 @@ class KaliteTest(unittest.TestCase):
         w.main.gecmise_ekle(POST)
         self.assertTrue(self.hatalar())
 
+    def test_tek_haber_kalitesi(self):
+        tek = ("OpenAI yeni bir model çıkardı.\n\nNe oldu?\nA oldu.\n\nNeden önemli?\nB.\n\n"
+               "Siz deneyecek misiniz?\n\n#AI")
+        self.assertEqual(w.main.kalite_kontrol(tek, png(), "tek"), [])
+        self.assertTrue(w.main.kalite_kontrol(tek, png()))  # liste kuralı numaralı madde ister
+        self.assertEqual(w.main.kalite_kontrol(tek + "x" * 750, png(), "tek"), [])
+        self.assertTrue(w.main.kalite_kontrol(tek + "x" * 900, png(), "tek"))
+        self.assertTrue(w.main.kalite_kontrol(tek.replace("A oldu", "YZ oldu"), png(), "tek"))
+        self.assertTrue(w.main.kalite_kontrol(tek, png((512, 512)), "tek"))
+
+    def test_tek_haber_talimatlari(self):
+        istekler = []
+
+        def sahte(model, metin):
+            istekler.append(metin)
+            return "post"
+        with patch.object(w.main, "haberleri_bul", return_value="1. X"), \
+                patch.object(w.main, "sohbet", side_effect=sahte), \
+                patch.object(w.main, "onceki_postlar", return_value="(yok)"), \
+                patch.object(w.main, "gorsel_ciz", return_value=png()), \
+                patch.object(w.main, "kaydet") as kaydet, patch.object(w.main, "log"):
+            w.main.uret("tek")
+        self.assertIn("TEK AI gelişmesini", istekler[0])
+        self.assertIn("Haftanın Öne Çıkan AI Gelişmesi", istekler[1])
+        self.assertIn(("tur.txt", "tek"), [c.args[1:] for c in kaydet.call_args_list])
+
+    def test_arastirma_ai_araclarini_ister_otomasyonu_dislar(self):
+        metin = w.main.config.prompt("arastirma", TARIH="2026-11-20", BASLANGIC="2026-11-13")
+        self.assertIn("New AI tools", metin)
+        self.assertIn("Zapier, n8n, Make", metin)
+
     def test_kaynak_habere_gitmeli(self):
         haber = "1. X\n   Date: 2026-11-10\n   Source: ([bloomberg.com]({}))"
         self.assertTrue(w.main.kaynak_haber_mi(haber.format(
