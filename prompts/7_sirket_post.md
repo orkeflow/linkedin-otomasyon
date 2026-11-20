@@ -20,7 +20,7 @@ Kurallar (hepsi zorunlu):
 - Fiyat, ücret, indirim yazma. Yüzde ya da "X saat kazandırır" gibi rakam yazma. "Müşterimiz" deme, müşteri hikayesi uydurma.
 - "fiyat", "ücret", "indirim", "kampanya", "yüzde" kelimelerini hiçbir anlamda kullanma; "fiyat teklifi" yerine "teklif" de.
 - Teknik terim ve araç adı kullanma (API, entegrasyon, veritabanı, sunucu, yapay zeka model adları ve benzerleri).
-- "YZ" yazma; gerekirse "yapay zeka" yaz. Uzun tire (—) kullanma.
+- "YZ" yazma; gerekirse "yapay zeka" yaz. Uzun tire (—) kullanma. Şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz.
 - İnsan gibi yaz: kısa cümle, günlük Türkçe, okura "siz" diye hitap et. "Devrim", "oyunun kurallarını değiştiriyor", "heyecan verici" gibi kalıplar kullanma.
 - Son Orkeflow postlarındaki açılış cümlesini, sahneyi ya da örneği tekrar etme.
 - Çıktı yalnız paylaşılacak post metnidir. Başlık, açıklama, tırnak, karakter sayısı yazma.
