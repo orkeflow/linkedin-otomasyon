@@ -14,9 +14,9 @@ def _surum() -> str:
     return f"{y}{a:02d}"
 
 
-def _basliklar() -> dict:
+def _basliklar(anahtar: str | None = None) -> dict:
     return {
-        "Authorization": f"Bearer {config.LI_TOKEN}",
+        "Authorization": f"Bearer {anahtar or config.LI_TOKEN}",
         "LinkedIn-Version": _surum(),
         "X-Restli-Protocol-Version": "2.0.0",
         "Content-Type": "application/json",
@@ -29,19 +29,21 @@ def _kacis(metin: str) -> str:
     return re.sub(r"([\\|{}@\[\]()<>*_~])", lambda m: "\\" + m.group(1), metin)
 
 
-def paylas(metin: str, gorsel: bytes) -> str:
-    if not (config.LI_TOKEN and config.LI_PERSON_URN):
+def paylas(metin: str, gorsel: bytes, yazar: str | None = None, anahtar: str | None = None) -> str:
+    """Varsayılan kişisel profil; şirket sayfası için yazar=org URN, anahtar=org erişim anahtarı."""
+    yazar, anahtar = yazar or config.LI_PERSON_URN, anahtar or config.LI_TOKEN
+    if not (yazar and anahtar):
         raise RuntimeError("LinkedIn yetkisi yok: önce linkedin_yetki.py çalıştırılmalı.")
     r = requests.post("https://api.linkedin.com/rest/images?action=initializeUpload",
-                      headers=_basliklar(), timeout=30,
-                      json={"initializeUploadRequest": {"owner": config.LI_PERSON_URN}})
+                      headers=_basliklar(anahtar), timeout=30,
+                      json={"initializeUploadRequest": {"owner": yazar}})
     r.raise_for_status()
     yukleme = r.json()["value"]
     requests.put(yukleme["uploadUrl"], data=gorsel, timeout=120,
-                 headers={"Authorization": f"Bearer {config.LI_TOKEN}"}).raise_for_status()
+                 headers={"Authorization": f"Bearer {anahtar}"}).raise_for_status()
 
-    r = requests.post("https://api.linkedin.com/rest/posts", headers=_basliklar(), timeout=30, json={
-        "author": config.LI_PERSON_URN,
+    r = requests.post("https://api.linkedin.com/rest/posts", headers=_basliklar(anahtar), timeout=30, json={
+        "author": yazar,
         "commentary": _kacis(metin),
         "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [],

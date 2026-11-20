@@ -18,11 +18,20 @@ LI_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "")
 LI_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "")
 LI_TOKEN = os.getenv("LINKEDIN_ACCESS_TOKEN", "")
 LI_PERSON_URN = os.getenv("LINKEDIN_PERSON_URN", "")
+# Orkeflow şirket sayfası: yalnız Community Management API ürünü olan ayrı LinkedIn uygulaması.
+LI_ORG_CLIENT_ID = os.getenv("LINKEDIN_ORG_CLIENT_ID", "")
+LI_ORG_CLIENT_SECRET = os.getenv("LINKEDIN_ORG_CLIENT_SECRET", "")
+LI_ORG_TOKEN = os.getenv("LINKEDIN_ORG_ACCESS_TOKEN", "")
+LI_ORG_URN = os.getenv("LINKEDIN_ORG_URN", "")
+LI_ORG_SCOPE = os.getenv("LINKEDIN_ORG_SCOPE", "w_organization_social rw_organization_admin")
+# kapali: şirket hattı çalışmaz; onizleme: üretir ve Telegram'a gösterir, paylaşmaz; acik: paylaşır.
+SIRKET_MOD = os.getenv("SIRKET_MOD", "kapali").strip()
 
 # Europe/Istanbul saatiyle. Üretim sabah yapılır, post aynı gün paylaşım saatinde çıkar.
 URETIM_SAATI = os.getenv("URETIM_SAATI", "05:00")
 PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "08:30")
 GEC_KALMA_SAAT = float(os.getenv("GEC_KALMA_SAAT", "4"))
+SIRKET_PAYLASIM_SAATI = os.getenv("SIRKET_PAYLASIM_SAATI", "12:00")
 
 MODEL_ARASTIRMA = "gpt-4.1"
 MODEL_YAZAR = "gpt-4.1"
