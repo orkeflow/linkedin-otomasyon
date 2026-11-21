@@ -1,6 +1,7 @@
 """Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
 
-Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; Cuma WhatsApp Sipariş Asistanı.
+Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; Cuma iki haftada bir WhatsApp
+Sipariş Asistanı, arada otomasyon ya da ipucu.
 (Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
 Kullanım:
@@ -19,7 +20,8 @@ import requests
 import config
 import main
 
-DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba, yeni blog yazısı yoksa sırayla
+DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba yeni blog yoksa ve Sipariş Asistanı olmayan Cumalar, sırayla
+SIPARIS_CUMASI = date(2026, 11, 27)  # bundan itibaren iki haftada bir Cuma
 BLOG_GUN = 14  # bundan eski blog yazısı tanıtılmaz
 SINIR = 900
 LINK = "https://orkeflow.com"
@@ -90,10 +92,11 @@ def yeni_blog(simdi: datetime | None = None) -> dict | None:
 
 
 def gun_turu(gun: date) -> str:
-    """Cuma Sipariş Asistanı; Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
-    if gun.weekday() == 4:
+    """Cuma iki haftada bir Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon/ipucu;
+    Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
+    if gun.weekday() == 4 and (gun - SIPARIS_CUMASI).days // 7 % 2 == 0:
         return "siparis_asistani"
-    if yeni_blog():
+    if gun.weekday() != 4 and yeni_blog():
         return "blog"
     son, konular = son_kullanim(), konulari_oku()
     return min(DONUSUMLU, key=lambda tur: max((son.get(k["id"], "") for k in konular[tur]), default=""))

@@ -147,8 +147,14 @@ class SirketTest(unittest.TestCase):
         idler = [k["id"] for liste in konular.values() for k in liste]
         self.assertEqual(len(idler), len(set(idler)))
 
-    def test_cuma_siparis_asistani(self):
-        self.assertEqual(sirket.gun_turu(date(2026, 11, 20)), "siparis_asistani")
+    def test_cuma_iki_haftada_bir_siparis_asistani(self):
+        konular = {"otomasyon": [{"id": "o1"}], "ipucu": [{"id": "i1"}], "siparis_asistani": [{"id": "s1"}]}
+        with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}) as blog,                 patch.object(sirket, "konulari_oku", return_value=konular):
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 27)), "siparis_asistani")
+            self.assertEqual(sirket.gun_turu(date(2026, 12, 4)), "otomasyon")  # Cuma blog tanıtmaz
+            self.assertEqual(sirket.gun_turu(date(2026, 12, 11)), "siparis_asistani")
+            self.assertEqual(sirket.gun_turu(date(2027, 1, 8)), "siparis_asistani")  # yıl dönümünde kaymaz
+            blog.assert_not_called()
 
     def test_carsamba_yeni_blog_varsa_blog(self):
         with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}):
