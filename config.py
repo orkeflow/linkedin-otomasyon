@@ -18,13 +18,7 @@ LI_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "")
 LI_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "")
 LI_TOKEN = os.getenv("LINKEDIN_ACCESS_TOKEN", "")
 LI_PERSON_URN = os.getenv("LINKEDIN_PERSON_URN", "")
-# Orkeflow şirket sayfası: yalnız Community Management API ürünü olan ayrı LinkedIn uygulaması.
-LI_ORG_CLIENT_ID = os.getenv("LINKEDIN_ORG_CLIENT_ID", "")
-LI_ORG_CLIENT_SECRET = os.getenv("LINKEDIN_ORG_CLIENT_SECRET", "")
-LI_ORG_TOKEN = os.getenv("LINKEDIN_ORG_ACCESS_TOKEN", "")
-LI_ORG_URN = os.getenv("LINKEDIN_ORG_URN", "")
-LI_ORG_SCOPE = os.getenv("LINKEDIN_ORG_SCOPE", "w_organization_social rw_organization_admin")
-# kapali: şirket hattı çalışmaz; onizleme: üretir ve Telegram'a gösterir, paylaşmaz; acik: paylaşır.
+# kapali: müşteri içeriği hattı çalışmaz; onizleme: üretir ve Telegram'a gösterir, paylaşmaz; acik: paylaşır.
 SIRKET_MOD = os.getenv("SIRKET_MOD", "kapali").strip()
 
 # Europe/Istanbul saatiyle. Üretim sabah yapılır, post aynı gün paylaşım saatinde çıkar.

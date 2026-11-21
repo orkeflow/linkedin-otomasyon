@@ -346,7 +346,7 @@ class SirketHattiTest(Temel):
         with patch.object(w.config, "SIRKET_MOD", "kapali"):
             self.assertEqual(w.hatlari_kur(), [w.KISISEL])
         for mod in ("onizleme", "acik"):
-            with patch.object(w.config, "SIRKET_MOD", mod), patch.object(w.config, "LI_ORG_TOKEN", ""):
+            with patch.object(w.config, "SIRKET_MOD", mod):
                 self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
 
 

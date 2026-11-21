@@ -40,8 +40,6 @@ kontrolünde yakalanır; postta tek link olur. Önizleme Telegram'a "Paylaşma" 
 gitmeden paylaşılmaz, iptal için en az 30 dakika kalır. `SIRKET_MOD`: `kapali` (varsayılan),
 `onizleme` (üretir, paylaşmaz), `acik` (paylaşır). Durum `/data/sirket.json`, geçmiş
 `/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
-Orkeflow şirket sayfasına paylaşım 2026-11-20'de iptal edildi; `linkedin_yetki.py --sirket` ve
-`LINKEDIN_ORG_*` ayarları ileride gerekirse diye duruyor, kullanılmıyor.
 Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
 
 Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.

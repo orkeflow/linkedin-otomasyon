@@ -49,15 +49,6 @@ class LinkedinTest(unittest.TestCase):
             sonuc = linkedin.paylas("metin", b"png", **kw)
         return sonuc, post, put
 
-    def test_sirket_adina_paylasir(self):
-        sonuc, post, put = self.paylas(yazar="urn:li:organization:9", anahtar="org-t")
-        self.assertEqual(sonuc, "urn:li:share:3")
-        yukleme, gonderi = post.call_args_list
-        self.assertEqual(yukleme.kwargs["json"]["initializeUploadRequest"]["owner"], "urn:li:organization:9")
-        self.assertEqual(gonderi.kwargs["json"]["author"], "urn:li:organization:9")
-        self.assertTrue(all(c.kwargs["headers"]["Authorization"] == "Bearer org-t" for c in post.call_args_list))
-        self.assertEqual(put.call_args.kwargs["headers"]["Authorization"], "Bearer org-t")
-
     def test_varsayilan_kisisel(self):
         with patch.object(linkedin.config, "LI_PERSON_URN", "urn:li:person:x"), \
                 patch.object(linkedin.config, "LI_TOKEN", "kisi-t"):
