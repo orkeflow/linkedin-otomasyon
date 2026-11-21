@@ -183,6 +183,34 @@ class SirketTest(unittest.TestCase):
             sirket.gecmise_ekle("paylaşıldı", "blog:https://orkeflow.com/blog/orta-yazi")
             self.assertIsNone(sirket.yeni_blog(bugun))  # kalan yazı 14 günden eski
 
+    def test_blog_kapagi_varsa_yeni_gorsel_cizilmez(self):
+        yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Özet.",
+                "link": "https://orkeflow.com/blog/yeni-yazi"}
+        post = POST.replace("https://orkeflow.com", yazi["link"])
+        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
+                patch.object(sirket, "blog_kapagi", return_value=png()) as kapak, \
+                patch.object(sirket.main, "sohbet", return_value=post) as sohbet, \
+                patch.object(sirket.main, "gorsel_ciz") as ciz, patch.object(sirket.main, "log"):
+            *_, hatalar = sirket.hazirla("blog")
+        kapak.assert_called_once_with(yazi["link"])
+        ciz.assert_not_called()
+        self.assertEqual(sohbet.call_count, 1)  # yalnız post; görsel talimatı yok
+        self.assertEqual(hatalar, [])
+
+    def test_blog_kapagi_indirilir_ve_denetlenir(self):
+        jpg = io.BytesIO()
+        Image.new("RGB", (1536, 1024), (250, 247, 242)).save(jpg, "JPEG")
+        with patch.object(sirket.requests, "get", return_value=MagicMock(ok=True, content=jpg.getvalue())) as get:
+            gorsel = sirket.blog_kapagi("https://orkeflow.com/blog/yeni-yazi")
+        self.assertEqual(get.call_args.args[0], "https://orkeflow.com/media/blog/yeni-yazi.jpg")
+        self.assertEqual(Image.open(io.BytesIO(gorsel)).format, "PNG")
+        with patch.object(sirket.requests, "get", return_value=MagicMock(ok=False)):
+            self.assertIsNone(sirket.blog_kapagi("https://orkeflow.com/blog/yok"))
+        kucuk = io.BytesIO()
+        Image.new("RGB", (100, 100)).save(kucuk, "JPEG")
+        with patch.object(sirket.requests, "get", return_value=MagicMock(ok=True, content=kucuk.getvalue())):
+            self.assertIsNone(sirket.blog_kapagi("https://orkeflow.com/blog/x"))
+
     def test_rss_okunamazsa_blog_yok(self):
         with patch.object(sirket.requests, "get", side_effect=TimeoutError), patch.object(sirket.main, "log"):
             self.assertIsNone(sirket.yeni_blog())
@@ -203,6 +231,7 @@ class SirketTest(unittest.TestCase):
             istekler.append(metin)
             return post if len(istekler) == 1 else "talimat"
         with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
+                patch.object(sirket, "blog_kapagi", return_value=None), \
                 patch.object(sirket.main, "sohbet", side_effect=sahte), \
                 patch.object(sirket.main, "gorsel_ciz", return_value=png()), patch.object(sirket.main, "log"):
             _, konu, *_ , hatalar = sirket.hazirla("blog")

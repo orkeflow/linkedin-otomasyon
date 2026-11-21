@@ -8,6 +8,7 @@ Kullanım:
   python sirket.py --deneme [--tur otomasyon|siparis_asistani|ipucu|blog]
       üretir, cikti/sirket/ altına kaydeder; Telegram ve LinkedIn'e dokunmaz
 """
+import io
 import json
 import re
 import sys
@@ -16,6 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 import requests
+from PIL import Image
 
 import config
 import main
@@ -91,6 +93,22 @@ def yeni_blog(simdi: datetime | None = None) -> dict | None:
     return None
 
 
+def blog_kapagi(link: str) -> bytes | None:
+    """Blog yazarı her yazıya aynı tasarımda kapak koyar (/media/blog/<slug>.jpg). Varsa onu PNG olarak
+    döner; yeni görsel çizilmez, OpenAI maliyeti düşer. Yoksa ya da uygun değilse None."""
+    slug = link.rstrip("/").rsplit("/", 1)[-1]
+    try:
+        r = requests.get(f"https://orkeflow.com/media/blog/{slug}.jpg", timeout=30)
+        if not r.ok:
+            return None
+        cikti = io.BytesIO()
+        Image.open(io.BytesIO(r.content)).convert("RGB").save(cikti, "PNG")
+        return cikti.getvalue() if not main.gorsel_hatasi(cikti.getvalue()) else None
+    except Exception as exc:
+        main.log(f"Blog kapağı alınamadı: {type(exc).__name__}")
+        return None
+
+
 def gun_turu(gun: date) -> str:
     """Cuma iki haftada bir Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon/ipucu;
     Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
@@ -154,12 +172,17 @@ def uret(tur: str):
     link = konu.get("link", LINK)
     post = main.sohbet(config.MODEL_YAZAR, istek)
     post = main.sinira_indir(post, bilgi, SINIR, f" Sondaki {link} linkini aynen koru.")
-    main.log("Müşteri içeriği görsel talimatı yazılıyor")
-    gorsel_istek = (config.prompt("blog_gorsel", BASLIK=konu["baslik"], OZET=konu["aci"], POST=post)
-                    if konu["id"].startswith("blog:") else config.prompt("sirket_gorsel", POST=post))
-    gorsel_prompt = main.sohbet(config.MODEL_KUCUK, gorsel_istek)
-    main.log("Müşteri içeriği görseli çiziliyor")
-    gorsel = main.gorsel_ciz(gorsel_prompt)
+    gorsel = blog_kapagi(link) if konu["id"].startswith("blog:") else None
+    if gorsel:
+        main.log("Blog yazısının kapağı kullanılıyor")
+        gorsel_prompt = f"(blog kapağı: {link})"
+    else:
+        main.log("Müşteri içeriği görsel talimatı yazılıyor")
+        gorsel_istek = (config.prompt("blog_gorsel", BASLIK=konu["baslik"], OZET=konu["aci"], POST=post)
+                        if konu["id"].startswith("blog:") else config.prompt("sirket_gorsel", POST=post))
+        gorsel_prompt = main.sohbet(config.MODEL_KUCUK, gorsel_istek)
+        main.log("Müşteri içeriği görseli çiziliyor")
+        gorsel = main.gorsel_ciz(gorsel_prompt)
     for ad, icerik in (("konu.txt", json.dumps(konu, ensure_ascii=False)), ("post.txt", post),
                        ("gorsel_prompt.txt", gorsel_prompt), ("gorsel.png", gorsel)):
         main.kaydet(klasor, ad, icerik)
