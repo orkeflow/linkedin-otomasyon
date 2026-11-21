@@ -7,7 +7,7 @@ Yerel Windows görevi kapalıdır. Yönetim ayarı `.railway/railway.ts` içinde
 `npm ci` yalnız yönetim SDK'sını kurar. Sunucunun kendisi Python ile çalışır.
 Hesap bilgileri bu ayarda yönetilmez; Railway gizli değişkenlerinde korunur.
 
-`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Pazartesi, çarşamba ve cuma
+`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Haftada üç gün (pazartesi, çarşamba, cuma)
 Europe/Istanbul 05:00'te üretir, aynı gün 08:30'da onaysız paylaşır; ayrıca Railway cron
 kurulmaz. Saatler `URETIM_SAATI`, `PAYLASIM_SAATI` ve `GEC_KALMA_SAAT` (varsayılan 4) ile
 değişir. İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sonrası
@@ -28,10 +28,10 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
   Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
 
 İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım).
-**AI hattı**: Pazartesi ve Cuma "Haftanın AI gelişmeleri" listesi, Çarşamba haftanın tek önemli AI
-haberi (`prompts/2b_tek_haber.md`, `prompts/3b_tek_haber_gorsel.md`).
-**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Salı WhatsApp
-Sipariş Asistanı; Perşembe orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
+**AI hattı**: Pazartesi "Haftanın AI gelişmeleri" listesi. (Tek haber biçimi, `--tek`, kodda duruyor
+ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
+**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Cuma WhatsApp
+Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
 yazı varsa onun tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
 `prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
 ağzından. Konular `prompts/sirket_konular.json` içinden en uzun süredir kullanılmayan seçilir; tek
@@ -47,11 +47,11 @@ Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur sipa
 Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
-Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
+Pazartesi 05:00'te bu haftanın AI haberlerini web'de arar,
 "Haftanın en önemli 5 AI gelişmesi" postunu ve Orkeflow renklerinde (kırık beyaz, grafit,
 turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
 numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
-gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow ai ajansı") basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
+gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com") basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
 sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
 yine kalırsa paylaşılmaz. Geçen post 08:30'da onaysız paylaşılır. Telegram yalnız bilgi verir:
 05:00'te önizleme, paylaşınca link.

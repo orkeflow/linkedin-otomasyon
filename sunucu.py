@@ -1,7 +1,7 @@
 """Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok.
 
 Her ikisi de kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
-AI hattı: Pazartesi, Çarşamba, Cuma. Müşteri içeriği hattı: Salı, Perşembe; Telegram'daki
+AI hattı: Pazartesi. Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki
 'Paylaşma' düğmesi iptal eder. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
 """
 import json
@@ -19,7 +19,7 @@ import telegram_onay as tg
 SAAT = ZoneInfo("Europe/Istanbul")
 DURUM = config.CIKTI / "sunucu.json"
 SIRKET_DURUM = config.CIKTI / "sirket.json"
-GUNLER = (0, 2, 4)  # AI hattı: Pazartesi, Çarşamba, Cuma
+GUNLER = (0,)  # AI hattı: Pazartesi
 ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
 IPTAL_PENCERESI = 30  # dakika; müşteri içeriği önizlemesi paylaşımdan en az bu kadar önce gider
@@ -27,7 +27,7 @@ UYARILAN = set()
 
 
 class Kisisel:
-    """Kişisel profil: Çarşamba tek AI haberi, diğer günler haftanın AI gelişmeleri listesi."""
+    """Kişisel profil: Pazartesi haftanın AI gelişmeleri listesi."""
     etiket = ""
     gunler = GUNLER
     onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
@@ -39,8 +39,7 @@ class Kisisel:
         return config.PAYLASIM_SAATI
 
     def uret(self, s):
-        tur = "tek" if datetime.fromisoformat(s["paylasim"]).weekday() == 2 else "liste"
-        k, post, gorsel, hatalar = main.hazirla(tur)
+        k, post, gorsel, hatalar = main.hazirla("liste")
         return k, post, gorsel, hatalar, {}
 
     def onizle(self, s, gorsel):
@@ -71,7 +70,7 @@ class Sirket(Kisisel):
     """Müşteri içeriği, kişisel profile. Önizlemesi gitmeyen post paylaşılmaz; iptal için en az
     IPTAL_PENCERESI süre kalır. (Ad ilk tasarımdaki şirket sayfasından kalma.)"""
     etiket = "Müşteri içeriği: "
-    gunler = (1, 3)  # Salı, Perşembe
+    gunler = (2, 4)  # Çarşamba, Cuma
     onizleme_sart = True
 
     def durum(self):
@@ -320,6 +319,9 @@ def gecis(s, hat=KISISEL):
         yaz(s, hat.durum())
         main.log("Onay bekleyen eski post kapatıldı")
         tg.bilgi("Onay bekleyen eski post kapatıldı. Bundan sonra paylaşım onaysız ve otomatik.")
+    elif s["asama"] == "bitti" and datetime.fromisoformat(s["sonraki"]).weekday() not in hat.gunler:
+        s = {**s, "sonraki": sonraki(simdi, hat.gunler).isoformat()}  # paylaşım günleri değişti
+        yaz(s, hat.durum())
     return s
 
 

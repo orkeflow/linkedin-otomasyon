@@ -4,7 +4,7 @@ Kullanım:
   python main.py            tam akış, onaysız paylaşır
   python main.py --deneme   üretir ve cikti/ klasörüne kaydeder; Telegram ve LinkedIn'e dokunmaz
   python main.py --son      yeniden üretmeden en son postu kontrol edip paylaşır
-  python main.py --deneme --tek   Çarşamba biçiminde tek haber postu üretir, paylaşmaz
+  python main.py --deneme --tek   tek haber postu üretir, paylaşmaz (takvimde yok)
 """
 import base64
 import io
@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import requests
 from openai import OpenAI
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import config
 import linkedin
@@ -143,21 +143,65 @@ LOGO = config.PROJE / "marka" / "orkeflow-logo-yatay.png"
 BOYUT = (1536, 1024)
 
 
-def gorsel_ciz(talimat: str) -> bytes:
-    sonuc = ai.images.generate(model=config.MODEL_GORSEL, prompt=talimat,
-                               size=f"{BOYUT[0]}x{BOYUT[1]}", quality="high")
-    return logo_bas(base64.b64decode(sonuc.data[0].b64_json))
+# Görsel modeli içinde logo olan boş bir tuvalden başlar; düzeni logonun çevresine kurar.
+TUVAL_EKI = ("\n\nThe input image is the blank canvas: it already contains the brand logo in the top-left corner. "
+             "Keep that logo exactly as it is and design the whole layout around it; nothing may touch or overlap "
+             "the logo, and the header block must start below the logo.")
 
 
-def logo_bas(png: bytes, genislik: int = 280, bosluk: int = 36) -> bytes:
-    """Orkeflow logosunu (amblem + yazı) görselin sol üst köşesine bindirir."""
-    zemin = Image.open(io.BytesIO(png)).convert("RGBA")
-    logo = Image.open(LOGO).convert("RGBA")
-    logo = logo.resize((genislik, round(logo.height * genislik / logo.width)), Image.LANCZOS)
-    zemin.alpha_composite(logo, (bosluk, bosluk))
+def tuval() -> bytes:
+    zemin = Image.new("RGBA", BOYUT, ZEMIN + (255,))
+    zemin.alpha_composite(_logo(), (LOGO_BOSLUK, LOGO_BOSLUK))
     cikti = io.BytesIO()
     zemin.convert("RGB").save(cikti, "PNG")
     return cikti.getvalue()
+
+
+def gorsel_ciz(talimat: str) -> bytes:
+    sonuc = ai.images.edit(model=config.MODEL_GORSEL, image=("tuval.png", tuval(), "image/png"),
+                           prompt=talimat + TUVAL_EKI, size=f"{BOYUT[0]}x{BOYUT[1]}", quality="high")
+    return logo_bas(base64.b64decode(sonuc.data[0].b64_json))
+
+
+ZEMIN = (250, 247, 242)  # #FAF7F2
+LOGO_GENISLIK, LOGO_BOSLUK = 320, 36
+
+
+def _logo() -> Image.Image:
+    logo = Image.open(LOGO).convert("RGBA")
+    return logo.resize((LOGO_GENISLIK, round(logo.height * LOGO_GENISLIK / logo.width)), Image.LANCZOS)
+
+
+def logo_bas(png: bytes, temizle: int = 8) -> bytes:
+    """Modelin yeniden çizdiği logoyu zemin rengiyle örter, gerçek Orkeflow logosunu
+    (amblem + orkeflow.com) sol üst köşeye basar."""
+    zemin = Image.open(io.BytesIO(png)).convert("RGBA")
+    logo = _logo()
+    kutu = (LOGO_BOSLUK - temizle, LOGO_BOSLUK - temizle,
+            LOGO_BOSLUK + logo.width + temizle, LOGO_BOSLUK + logo.height + temizle)
+    # Örtü rengi kutunun hemen çevresindeki zeminden alınır; sabit renk açık bir leke bırakır.
+    cevre = [zemin.getpixel((x, y))[:3] for x in range(kutu[0] - 6, kutu[2] + 6, 3)
+             for y in range(kutu[1] - 6, kutu[3] + 6, 3)
+             if not (kutu[0] <= x <= kutu[2] and kutu[1] <= y <= kutu[3])]
+    renk = tuple(sorted(p[i] for p in cevre)[len(cevre) // 2] for i in range(3))
+    ImageDraw.Draw(zemin).rectangle(kutu, fill=renk + (255,))
+    zemin.alpha_composite(logo, (LOGO_BOSLUK, LOGO_BOSLUK))
+    cikti = io.BytesIO()
+    zemin.convert("RGB").save(cikti, "PNG")
+    return cikti.getvalue()
+
+
+def logo_cakisiyor(resim: Image.Image, pay: int = 20, sag: int = 48, oran: float = 0.03) -> bool:
+    """Logonun çevresinde (logo pikselleri hariç) zemin renginden belirgin ayrılan piksel çoksa,
+    görsel modeli o köşeye bir şey çizmiş demektir."""
+    logo = _logo()
+    alan = resim.convert("RGB").crop((LOGO_BOSLUK - pay, LOGO_BOSLUK - pay,
+                                      LOGO_BOSLUK + logo.width + sag, LOGO_BOSLUK + logo.height + pay))
+    maske = Image.new("L", alan.size, 0)
+    maske.paste(logo.getchannel("A"), (pay, pay))
+    pikseller = [p for p, m in zip(alan.getdata(), maske.getdata()) if m < 10]
+    farkli = sum(1 for p in pikseller if sum(abs(a - b) for a, b in zip(p, ZEMIN)) > 60)
+    return farkli > len(pikseller) * oran
 
 
 def madde_sayisi(post: str) -> int:
@@ -169,6 +213,8 @@ def gorsel_hatasi(gorsel: bytes) -> str | None:
         resim = Image.open(io.BytesIO(gorsel))
         if resim.format != "PNG" or resim.size != BOYUT:
             return f"Görsel {resim.format} {resim.size}, {BOYUT[0]}x{BOYUT[1]} PNG olmalı."
+        if logo_cakisiyor(resim):
+            return "Görselde logonun yanına yazı ya da şekil binmiş."
     except Exception:
         return "Görsel açılamadı."
     return None
@@ -319,7 +365,7 @@ def hazirla(tur: str = "liste"):
 
 
 def uret(tur: str = "liste"):
-    """tur 'liste': haftanın AI gelişmeleri; 'tek': haftanın tek önemli AI gelişmesi (Çarşamba)."""
+    """tur 'liste': haftanın AI gelişmeleri; 'tek': haftanın tek önemli AI gelişmesi (takvimde yok)."""
     tek = tur == "tek"
     klasor = config.CIKTI / datetime.now().strftime("%Y-%m-%d_%H%M")
 

@@ -147,22 +147,22 @@ class SirketTest(unittest.TestCase):
         idler = [k["id"] for liste in konular.values() for k in liste]
         self.assertEqual(len(idler), len(set(idler)))
 
-    def test_sali_siparis_asistani(self):
-        self.assertEqual(sirket.gun_turu(date(2026, 11, 17)), "siparis_asistani")
+    def test_cuma_siparis_asistani(self):
+        self.assertEqual(sirket.gun_turu(date(2026, 11, 20)), "siparis_asistani")
 
-    def test_persembe_yeni_blog_varsa_blog(self):
+    def test_carsamba_yeni_blog_varsa_blog(self):
         with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}):
-            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "blog")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "blog")
 
-    def test_persembe_blog_yoksa_donusumlu(self):
+    def test_carsamba_blog_yoksa_donusumlu(self):
         konular = {"otomasyon": [{"id": "o1"}], "ipucu": [{"id": "i1"}], "siparis_asistani": [{"id": "s1"}]}
         with patch.object(sirket, "yeni_blog", return_value=None), \
                 patch.object(sirket, "konulari_oku", return_value=konular):
-            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "otomasyon")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "otomasyon")
             sirket.gecmise_ekle("p", "o1")
-            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "ipucu")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "ipucu")
             sirket.gecmise_ekle("p2", "i1")
-            self.assertEqual(sirket.gun_turu(date(2026, 11, 19)), "otomasyon")
+            self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "otomasyon")
 
     def test_yeni_blog_rss_den_secilir(self):
         bugun = datetime(2026, 11, 19, 5, tzinfo=timezone.utc)

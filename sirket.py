@@ -1,6 +1,6 @@
 """Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
 
-Salı WhatsApp Sipariş Asistanı; Perşembe yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu.
+Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; Cuma WhatsApp Sipariş Asistanı.
 (Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
 Kullanım:
@@ -19,7 +19,7 @@ import requests
 import config
 import main
 
-DONUSUMLU = ("otomasyon", "ipucu")  # Perşembe, yeni blog yazısı yoksa sırayla
+DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba, yeni blog yazısı yoksa sırayla
 BLOG_GUN = 14  # bundan eski blog yazısı tanıtılmaz
 SINIR = 900
 LINK = "https://orkeflow.com"
@@ -90,8 +90,8 @@ def yeni_blog(simdi: datetime | None = None) -> dict | None:
 
 
 def gun_turu(gun: date) -> str:
-    """Salı Sipariş Asistanı; Perşembe yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
-    if gun.weekday() == 1:
+    """Cuma Sipariş Asistanı; Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
+    if gun.weekday() == 4:
         return "siparis_asistani"
     if yeni_blog():
         return "blog"

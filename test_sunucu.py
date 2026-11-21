@@ -60,21 +60,19 @@ class Temel(unittest.TestCase):
 
 
 class SunucuTest(Temel):
-    def test_kisisel_carsamba_tek_haber(self):
-        self.saat(an(18, 5, 1))
+    def test_kisisel_pazartesi_liste(self):
+        self.saat(an(16, 5, 1))
         with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [])) as hazirla:
-            w.adim(self.durum("uretim", "2026-11-18T08:30:00+03:00"))
-            hazirla.assert_called_with("tek")
-            w.adim(self.durum("uretim", "2026-11-20T08:30:00+03:00"))
+            w.adim(self.durum("uretim", "2026-11-16T08:30:00+03:00"))
             hazirla.assert_called_with("liste")
 
     def test_takvim(self):
         pazar = an(8, 23)
         self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T05:00:00+03:00")
-        self.assertEqual(w.sonraki(w.sonraki(pazar)).weekday(), 2)
-        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-13T05:00:00+03:00"}, an(13, 5))
-        self.assertEqual(s["paylasim"], "2026-11-13T08:30:00+03:00")
-        self.assertEqual(s["sonraki"], "2026-11-16T05:00:00+03:00")
+        self.assertEqual(w.sonraki(w.sonraki(pazar)).isoformat(), "2026-11-16T05:00:00+03:00")
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-16T05:00:00+03:00"}, an(16, 5))
+        self.assertEqual(s["paylasim"], "2026-11-16T08:30:00+03:00")
+        self.assertEqual(s["sonraki"], "2026-11-23T05:00:00+03:00")
 
     def test_uretim_planlar_paylasmaz(self):
         self.saat(an(13, 5, 1))
@@ -149,19 +147,25 @@ class SunucuTest(Temel):
         self.assertEqual(len(json.loads(w.main.GECMIS.read_text(encoding="utf-8"))), 1)
 
     def test_eski_onay_durumu_kapatilir(self):
-        eski = {"asama": "bekliyor", "sonraki": "2026-11-13T05:00:00+03:00", "offset": 1, "mesaj": 42}
+        eski = {"asama": "bekliyor", "sonraki": "2026-11-16T05:00:00+03:00", "offset": 1, "mesaj": 42}
         s = w.gecis(eski)
-        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-13T05:00:00+03:00"})
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-16T05:00:00+03:00"})
         self.assertEqual(w.oku(), s)
-        bitti = {"asama": "bitti", "sonraki": "2026-11-13T05:00:00+03:00"}
+        bitti = {"asama": "bitti", "sonraki": "2026-11-16T05:00:00+03:00"}
         self.assertEqual(w.gecis(dict(bitti)), bitti)
+
+    def test_gunler_degisince_sonraki_duzelir(self):
+        self.saat(an(21, 16))  # Cumartesi
+        s = w.gecis({"asama": "bitti", "sonraki": "2026-11-24T05:00:00+03:00", "offset": 7}, w.SIRKET)
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-25T05:00:00+03:00", "offset": 7})
+        self.assertEqual(w.oku(w.SIRKET_DURUM), s)
 
 
 SIRKET_SAATI = "2026-11-17T08:30:00+03:00"  # Salı
 
 
 class SirketHattiTest(Temel):
-    """Müşteri içeriği hattı: Salı/Perşembe 08:30, kişisel profile."""
+    """Müşteri içeriği hattı: Çarşamba/Cuma 08:30, kişisel profile."""
 
     def uretim(self):
         return patch.object(w.sirket, "hazirla", return_value=(self.root, {"id": "k1"}, POST, png(), []))
@@ -170,17 +174,17 @@ class SirketHattiTest(Temel):
         return {"update_id": no, "callback_query": {"id": kimlik, "data": data,
                                                     "message": {"chat": {"id": int(sohbet)}}}}
 
-    def test_takvim_sali_persembe(self):
-        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-17T05:00:00+03:00"}, an(17, 5), w.SIRKET)
-        self.assertEqual(s["paylasim"], SIRKET_SAATI)
-        self.assertEqual(s["sonraki"], "2026-11-19T05:00:00+03:00")
-        self.assertEqual(w.sonraki(an(19, 6), w.SIRKET.gunler).isoformat(), "2026-11-24T05:00:00+03:00")
+    def test_takvim_carsamba_cuma(self):
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-18T05:00:00+03:00"}, an(18, 5), w.SIRKET)
+        self.assertEqual(s["paylasim"], "2026-11-18T08:30:00+03:00")
+        self.assertEqual(s["sonraki"], "2026-11-20T05:00:00+03:00")
+        self.assertEqual(w.sonraki(an(20, 6), w.SIRKET.gunler).isoformat(), "2026-11-25T05:00:00+03:00")
         self.assertEqual(w.sonraki(an(13, 6)).isoformat(), "2026-11-16T05:00:00+03:00")  # kişisel aynı
 
     def test_ilk_acilis(self):
         self.saat(an(13, 6))
         s = w.gecis({}, w.SIRKET)
-        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-17T05:00:00+03:00"})
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-18T05:00:00+03:00"})
         self.assertEqual(w.oku(w.SIRKET_DURUM), s)
         self.assertFalse(w.DURUM.exists())
 
@@ -437,7 +441,7 @@ class KaliteTest(unittest.TestCase):
         sonra = Image.open(io.BytesIO(w.main.logo_bas(once)))
         self.assertEqual(sonra.size, (1536, 1024))
         self.assertEqual(sonra.format, "PNG")
-        kose = sonra.convert("RGB").crop((36, 36, 36 + 280, 36 + 60))
+        kose = sonra.convert("RGB").crop((36, 36, 36 + 320, 36 + 40))
         self.assertGreater(sum(1 for r in kose.getdata() if r != (250, 247, 242)), 2000)
         self.assertEqual(sonra.getpixel((1530, 1020))[:3], (250, 247, 242))
 
