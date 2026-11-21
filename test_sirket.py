@@ -203,6 +203,8 @@ class SirketTest(unittest.TestCase):
         self.assertEqual(konu["id"], yazi["id"])
         self.assertIn("Yeni yazı", istekler[0])
         self.assertIn(yazi["link"], istekler[0])
+        self.assertIn("Blogda Yeni Yazı", istekler[1])  # blog görsel talimatı
+        self.assertIn("Bir özet.", istekler[1])
         self.assertEqual(hatalar, [])
 
     def test_uret_dogru_talimatlari_kullanir(self):

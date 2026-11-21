@@ -152,7 +152,9 @@ def uret(tur: str):
     post = main.sohbet(config.MODEL_YAZAR, istek)
     post = main.sinira_indir(post, bilgi, SINIR, f" Sondaki {link} linkini aynen koru.")
     main.log("Müşteri içeriği görsel talimatı yazılıyor")
-    gorsel_prompt = main.sohbet(config.MODEL_KUCUK, config.prompt("sirket_gorsel", POST=post))
+    gorsel_istek = (config.prompt("blog_gorsel", BASLIK=konu["baslik"], OZET=konu["aci"], POST=post)
+                    if konu["id"].startswith("blog:") else config.prompt("sirket_gorsel", POST=post))
+    gorsel_prompt = main.sohbet(config.MODEL_KUCUK, gorsel_istek)
     main.log("Müşteri içeriği görseli çiziliyor")
     gorsel = main.gorsel_ciz(gorsel_prompt)
     for ad, icerik in (("konu.txt", json.dumps(konu, ensure_ascii=False)), ("post.txt", post),
