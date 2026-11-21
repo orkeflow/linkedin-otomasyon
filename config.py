@@ -46,8 +46,10 @@ CIKTI = Path(os.getenv("CIKTI_DIR") or PROJE / "cikti")
 
 
 def prompt(ad: str, **degerler: str) -> str:
-    """prompts/<ad>.md dosyasını okur, {{ANAHTAR}} yerlerini doldurur."""
+    """prompts/<ad>.md dosyasını okur, {{ANAHTAR}} yerlerini doldurur. {{GORSEL_STIL}} ortak görsel tasarımdır."""
     metin = next((PROJE / "prompts").glob(f"*{ad}.md")).read_text(encoding="utf-8")
+    if "{{GORSEL_STIL}}" in metin:
+        metin = metin.replace("{{GORSEL_STIL}}", prompt("gorsel_stil").strip())
     for k, v in degerler.items():
         metin = metin.replace("{{" + k + "}}", v)
     return metin

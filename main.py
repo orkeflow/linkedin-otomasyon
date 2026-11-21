@@ -139,21 +139,22 @@ def sinira_indir(post: str, haberler: str, sinir: int = SINIR, ek: str = "") -> 
     return post
 
 
-AMBLEM = config.PROJE / "marka" / "orkeflow-amblem.png"
+LOGO = config.PROJE / "marka" / "orkeflow-logo-yatay.png"
+BOYUT = (1536, 1024)
 
 
 def gorsel_ciz(talimat: str) -> bytes:
     sonuc = ai.images.generate(model=config.MODEL_GORSEL, prompt=talimat,
-                               size="1024x1024", quality="high")
-    return amblem_bas(base64.b64decode(sonuc.data[0].b64_json))
+                               size=f"{BOYUT[0]}x{BOYUT[1]}", quality="high")
+    return logo_bas(base64.b64decode(sonuc.data[0].b64_json))
 
 
-def amblem_bas(png: bytes, yukseklik: int = 96, bosluk: int = 32) -> bytes:
-    """Orkeflow amblemini görselin sağ alt köşesine bindirir."""
+def logo_bas(png: bytes, genislik: int = 280, bosluk: int = 36) -> bytes:
+    """Orkeflow logosunu (amblem + yazı) görselin sol üst köşesine bindirir."""
     zemin = Image.open(io.BytesIO(png)).convert("RGBA")
-    amblem = Image.open(AMBLEM).convert("RGBA")
-    amblem = amblem.resize((round(amblem.width * yukseklik / amblem.height), yukseklik), Image.LANCZOS)
-    zemin.alpha_composite(amblem, (zemin.width - amblem.width - bosluk, zemin.height - yukseklik - bosluk))
+    logo = Image.open(LOGO).convert("RGBA")
+    logo = logo.resize((genislik, round(logo.height * genislik / logo.width)), Image.LANCZOS)
+    zemin.alpha_composite(logo, (bosluk, bosluk))
     cikti = io.BytesIO()
     zemin.convert("RGB").save(cikti, "PNG")
     return cikti.getvalue()
@@ -166,8 +167,8 @@ def madde_sayisi(post: str) -> int:
 def gorsel_hatasi(gorsel: bytes) -> str | None:
     try:
         resim = Image.open(io.BytesIO(gorsel))
-        if resim.format != "PNG" or resim.size != (1024, 1024):
-            return f"Görsel {resim.format} {resim.size}, 1024x1024 PNG olmalı."
+        if resim.format != "PNG" or resim.size != BOYUT:
+            return f"Görsel {resim.format} {resim.size}, {BOYUT[0]}x{BOYUT[1]} PNG olmalı."
     except Exception:
         return "Görsel açılamadı."
     return None

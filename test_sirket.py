@@ -34,7 +34,7 @@ POST = ("Bayileriniz siparişi WhatsApp'tan mı yazıyor?\n\n\"5 koli spagetti, 
         "Konuşalım: https://orkeflow.com\n\n#WhatsApp #Otomasyon")
 
 
-def png(boyut=(1024, 1024), renk=(250, 247, 242)):
+def png(boyut=(1536, 1024), renk=(250, 247, 242)):
     cikti = io.BytesIO()
     Image.new("RGB", boyut, renk).save(cikti, "PNG")
     return cikti.getvalue()
@@ -220,7 +220,8 @@ class SirketTest(unittest.TestCase):
         self.assertIn("Bugünün post türü: siparis_asistani", istekler[0])
         self.assertIn(konu["baslik"], istekler[0])
         self.assertIn("Asla yazılmayacaklar", istekler[0])  # bilgi notu
-        self.assertIn("3 adımlık", istekler[1])
+        self.assertIn("dertten sonuca", istekler[1])
+        self.assertIn("Bu Postta:", istekler[1])  # ortak görsel tasarımı
         self.assertTrue((klasor / "gorsel.png").exists() and (klasor / "konu.txt").exists())
 
     def test_hazirla_kalirsa_bir_kez_yeniden_uretir(self):

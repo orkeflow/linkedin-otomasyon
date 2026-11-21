@@ -14,7 +14,7 @@ POST = ("Bu hafta AI tarafında öne çıkan 3 gelişme:\n\n1️⃣ A oldu.\n\n2
         "3️⃣ C oldu.\n\nSizce hangisi önemli?\n\n#AI #YapayZeka")
 
 
-def png(boyut=(1024, 1024), renk=(250, 247, 242)):
+def png(boyut=(1536, 1024), renk=(250, 247, 242)):
     cikti = io.BytesIO()
     Image.new("RGB", boyut, renk).save(cikti, "PNG")
     return cikti.getvalue()
@@ -432,15 +432,14 @@ class KaliteTest(unittest.TestCase):
         self.assertEqual(openai_ara.call_count, 1)
         self.assertEqual(len(w.main.maddelere_bol(haberler)), 6)
 
-    def test_amblem_sag_alta_basilir(self):
+    def test_logo_sol_uste_basilir(self):
         once = png()
-        sonra = Image.open(io.BytesIO(w.main.amblem_bas(once)))
-        self.assertEqual(sonra.size, (1024, 1024))
+        sonra = Image.open(io.BytesIO(w.main.logo_bas(once)))
+        self.assertEqual(sonra.size, (1536, 1024))
         self.assertEqual(sonra.format, "PNG")
-        kose = sonra.convert("RGB").crop((1024 - 32 - 110, 1024 - 32 - 96, 1024 - 32, 1024 - 32))
+        kose = sonra.convert("RGB").crop((36, 36, 36 + 280, 36 + 60))
         self.assertGreater(sum(1 for r in kose.getdata() if r != (250, 247, 242)), 2000)
-        self.assertEqual(sonra.getpixel((10, 10))[:3], (250, 247, 242))
-
+        self.assertEqual(sonra.getpixel((1530, 1020))[:3], (250, 247, 242))
 
 if __name__ == "__main__":
     unittest.main()

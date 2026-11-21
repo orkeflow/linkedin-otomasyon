@@ -49,8 +49,9 @@ Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrul
 
 Haftada üç kez (Pazartesi, Çarşamba ve Cuma 05:00) bu haftanın AI haberlerini web'de arar,
 "Haftanın en önemli 5 AI gelişmesi" postunu ve Orkeflow renklerinde (kırık beyaz, grafit,
-turuncu #FF6A00) bir görsel üretir. Görselin sağ alt köşesine gerçek Orkeflow amblemi
-(`marka/orkeflow-amblem.png`) basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
+turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
+numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
+gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow ai ajansı") basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
 sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
 yine kalırsa paylaşılmaz. Geçen post 08:30'da onaysız paylaşılır. Telegram yalnız bilgi verir:
 05:00'te önizleme, paylaşınca link.
@@ -61,7 +62,7 @@ Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek i
 
 ## Stack
 
-- Python 3.12, `openai`, `requests`, `python-dotenv`, `pillow` (amblem)
+- Python 3.12, `openai`, `requests`, `python-dotenv`, `pillow` (logo)
 - Perplexity Agent API (`/v1/responses`, effort medium, son 1 hafta): haber aramasında ana kaynak.
   Hata verirse ya da elemeden sonra 6'dan az haber kalırsa OpenAI web araması tamamlar.
 - OpenAI: gpt-4.1 + web araması (yedek haber araması), gpt-4.1 (post, revize), gpt-4.1-mini (görsel talimatı,
