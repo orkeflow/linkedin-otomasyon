@@ -34,7 +34,6 @@ MODEL_ARASTIRMA = "gpt-4.1"
 MODEL_YAZAR = "gpt-4.1"
 MODEL_KUCUK = "gpt-4.1-mini"
 MODEL_GORSEL = "gpt-image-2"
-MODEL_SES = "gpt-4o-transcribe"  # kişisel nottaki sesli mesajı yazıya çevirir
 
 # Sunucuda kalıcı disk (volume) yolu CIKTI_DIR ile verilir.
 CIKTI = Path(os.getenv("CIKTI_DIR") or PROJE / "cikti")

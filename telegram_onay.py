@@ -1,5 +1,4 @@
-"""Telegram bilgi verir. Müşteri içeriği önizlemesinde 'Paylaşma' düğmesi, kişisel not taslağında
-Paylaş/Yeniden yaz/Vazgeç düğmeleri vardır. Kullanıcının notları (yazı, ses, fotoğraf) buradan okunur."""
+"""Telegram bilgi verir. Yalnız müşteri içeriği önizlemesinde 'Paylaşma' düğmesi vardır."""
 import json
 
 import requests
@@ -32,26 +31,13 @@ def onizleme(metin: str, gorsel: bytes, baslik: str, dugme: tuple[str, str] | No
     _cagir("sendPhoto", data=veri, files={"photo": ("gorsel.png", gorsel, "image/png")}, timeout=120)
 
 
-def bilgi(metin: str, dugmeler: list[tuple[str, str]] | None = None) -> int:
-    """Mesaj yollar, mesaj numarasını döner. dugmeler: [(yazı, veri), ...] tek sırada."""
-    veri = {"chat_id": config.TG_CHAT_ID, "text": _kes(metin, 4096)}
-    if dugmeler:
-        veri["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": y, "callback_data": d} for y, d in dugmeler]]})
-    return _cagir("sendMessage", data=veri)["message_id"]
+def bilgi(metin: str) -> None:
+    _cagir("sendMessage", data={"chat_id": config.TG_CHAT_ID, "text": metin})
 
 
 def guncellemeler(offset: int) -> list:
     return _cagir("getUpdates", data={"offset": offset, "timeout": 0,
-                                      "allowed_updates": json.dumps(["message", "callback_query"])})
-
-
-def dosya_indir(file_id: str) -> bytes:
-    """Telegram'daki ses ya da fotoğrafı indirir. Adres bot anahtarını içerir; kayda yazılmaz."""
-    yol = _cagir("getFile", data={"file_id": file_id})["file_path"]
-    r = requests.get(f"https://api.telegram.org/file/bot{config.TG_TOKEN}/{yol}", timeout=120)
-    if not r.ok:
-        raise RuntimeError(f"Telegram dosyası indirilemedi: {r.status_code}")
-    return r.content
+                                      "allowed_updates": json.dumps(["callback_query"])})
 
 
 def dugme_cevapla(kimlik: str, metin: str) -> None:

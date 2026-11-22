@@ -298,19 +298,12 @@ class TelegramTest(unittest.TestCase):
             telegram_onay.onizleme("metin", b"g", "baslik")
         self.assertNotIn("reply_markup", cagir.call_args.kwargs["data"])
 
-    def test_dugmeli_mesaj(self):
-        with patch.object(telegram_onay, "_cagir", return_value={"message_id": 9}) as cagir:
-            self.assertEqual(telegram_onay.bilgi("metin", dugmeler=[("A", "a"), ("B", "b")]), 9)
-        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["reply_markup"]),
-                         {"inline_keyboard": [[{"text": "A", "callback_data": "a"},
-                                               {"text": "B", "callback_data": "b"}]]})
-
-    def test_guncellemeler_mesaj_ve_dugme_ister(self):
+    def test_guncellemeler_yalniz_dugme_ister(self):
         with patch.object(telegram_onay, "_cagir", return_value=[]) as cagir:
             self.assertEqual(telegram_onay.guncellemeler(5), [])
         self.assertEqual(cagir.call_args.args[0], "getUpdates")
         self.assertEqual(cagir.call_args.kwargs["data"]["offset"], 5)
-        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["message", "callback_query"])
+        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["callback_query"])
 
     def test_uzun_aciklama_telegram_sinirini_asmaz(self):
         # Telegram 1024 sınırını UTF-16 birimiyle sayar; emoji iki birimdir.

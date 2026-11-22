@@ -30,7 +30,7 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım). Haftada üç post:
 Pazartesi, Çarşamba, Cuma. Salı ve Perşembe paylaşım yok (kullanıcı kararı).
 **AI hattı**: Pazartesi "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi (okur KOBİ sahibi).
-O Pazartesi için onaylı kişisel not postu sıradaysa haber listesi hiç üretilmez. (Tek haber biçimi, `--tek`, kodda duruyor
+(Tek haber biçimi, `--tek`, kodda duruyor
 ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
 **Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Cuma iki haftada bir
 WhatsApp Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon ya da ipucu; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
@@ -45,21 +45,9 @@ eklemeyi söyler. Önizleme Telegram'a "Paylaşma" düğmesiyle gelir; önizleme
 gitmeden paylaşılmaz, iptal için en az 30 dakika kalır. `SIRKET_MOD`: `kapali` (varsayılan),
 `onizleme` (üretir, paylaşmaz), `acik` (paylaşır). Durum `/data/sirket.json`, geçmiş
 `/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
-**Kişisel not hattı** (`not_post.py`): kullanıcı bota yazı, sesli mesaj ya da açıklamalı fotoğraf atar.
-Ses `gpt-4o-transcribe` ile yazıya çevrilir, `prompts/10_not_post.md` ile kullanıcının ağzından post
-taslağı yazılır (yalnız notta olan bilgi, kişi/firma adı yok, link yok, en çok 1000 karakter) ve
-"Paylaş / Yeniden yaz / Vazgeç" düğmeleriyle gelir. Taslak beklerken gelen her mesaj düzeltme sayılır.
-Onaylanan post sıradaki Pazartesi 08:30'da AI listesinin yerine çıkar; Pazartesi 05:00 üretimi
-başlamışsa bir sonraki Pazartesiye kalır. Fotoğraf varsa o kullanılır, yoksa yalnız yazı paylaşılır.
-Pazar 20:00'de o hafta not gelmediyse `prompts/not_sorulari.json`'dan tek bir soru sorulur.
-Durum `/data/not.json`, geçmiş `/data/not_paylasilanlar.json`, fotoğraflar `/data/not/`.
-Botun tek okuyucusu `sunucu.telegram_oku()`'dur (okuma noktası `/data/telegram.json`); 'Paylaşma'
-düğmelerini müşteri içeriği hattına, mesajları ve not düğmelerini not hattına verir.
+Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
 
-Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`,
-`python not_post.py --deneme "not metni"`.
-
-Kontrol: `python -m unittest test_sunucu test_sirket test_not_post -v`. Bu testler dış hizmetlere bağlanmaz.
+Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
 Pazartesi 05:00'te bu haftanın AI haberlerini web'de arar,

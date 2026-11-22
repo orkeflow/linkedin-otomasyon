@@ -39,9 +39,7 @@ class Temel(unittest.TestCase):
                         patch.object(w.config, "TG_CHAT_ID", "111"),
                         patch.object(w.config, "SIRKET_MOD", "acik"),
                         patch.object(w, "UYARILAN", set()), patch.object(w, "OKUMA_HATASI", 0),
-                        patch.object(w, "TG_DURUM", self.root / "telegram.json"),
-                        patch.object(w.not_post, "DURUM", self.root / "not.json"),
-                        patch.object(w.not_post, "GECMIS", self.root / "not_gecmis.json")]
+                        patch.object(w, "TG_DURUM", self.root / "telegram.json")]
         for p in self.patches:
             p.start()
         self.addCleanup(self.tmp.cleanup)
@@ -63,16 +61,6 @@ class Temel(unittest.TestCase):
 
 
 class SunucuTest(Temel):
-    def test_kisisel_not_siradaysa_haber_uretilmez(self):
-        w.not_post.yaz({"taslak": None, "sira": [{"kimlik": "a", "post": "x", "foto": None, "asama": "planli",
-                                                  "paylasim": "2026-11-23T08:30:00+03:00"}]})
-        self.saat(an(23, 5))
-        with patch.object(w.main, "hazirla") as hazirla:
-            w.adim(self.durum("uretim", "2026-11-23T08:30:00+03:00"))
-            hazirla.assert_not_called()
-        self.assertEqual(w.oku()["asama"], "bitti")
-        self.assertIn("kişisel post", w.tg.bilgi.call_args.args[0])
-
     def test_kisisel_pazartesi_liste(self):
         self.saat(an(16, 5, 1))
         with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [])) as hazirla:
@@ -264,9 +252,7 @@ class SirketHattiTest(Temel):
     def test_yanlis_sohbet_ve_eski_dugme_yok_sayilir(self):
         w.tg.guncellemeler.return_value = [self.dugme(f"iptal:{SIRKET_SAATI}", sohbet="999", no=1),
                                            self.dugme("iptal:2026-11-11T12:00:00+03:00", kimlik="q2", no=2)]
-        with patch.object(w.not_post, "isle") as isle:
-            w.telegram_oku({w.SIRKET: self.durum("planli", SIRKET_SAATI)})
-        isle.assert_not_called()  # yabancı sohbetin düğmesi hiçbir hatta gitmez
+        w.telegram_oku({w.SIRKET: self.durum("planli", SIRKET_SAATI)})
         self.assertFalse(w.SIRKET_DURUM.exists())
         self.assertEqual(w.oku(w.TG_DURUM)["offset"], 3)
         w.tg.dugme_cevapla.assert_called_once_with("q2", "Bu önizleme artık geçerli değil.")
@@ -378,17 +364,6 @@ class SirketHattiTest(Temel):
         w.tg.guncellemeler.assert_called_once_with(41)
         self.assertEqual(w.oku(w.TG_DURUM)["offset"], 42)
         w.tg.dugme_cevapla.assert_called_once_with("q1", "Bu önizleme artık geçerli değil.")
-
-    def test_mesaj_ve_not_dugmesi_not_hattina_gider(self):
-        mesaj = {"update_id": 5, "message": {"chat": {"id": 111}, "text": "bu hafta bir toptancı"}}
-        yabanci = {"update_id": 6, "message": {"chat": {"id": 999}, "text": "merhaba"}}
-        dugme = self.dugme("not:onay:ab12", no=7)
-        w.tg.guncellemeler.return_value = [mesaj, yabanci, dugme]
-        with patch.object(w.not_post, "isle") as isle:
-            w.telegram_oku({})  # yeni sürümün ilk okuması: eski bekleyen mesaj not sayılmaz
-            isle.assert_called_once_with([dugme])
-            w.telegram_oku({})
-            isle.assert_called_with([mesaj, dugme])
 
     def test_link_ilk_yoruma_bir_kez_yazilir(self):
         s = dict(self.durum("yayinlandi", SIRKET_SAATI), konu="k1", post_id="urn:li:share:2",

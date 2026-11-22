@@ -1,11 +1,8 @@
-"""Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok; bir de kişisel not hattı.
+"""Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok. Haftada üç post.
 
-Her iki hat da kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
-AI hattı: Pazartesi; o Pazartesi kişisel not postu sıradaysa haber listesi üretilmez.
-Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki 'Paylaşma' düğmesi iptal eder, link ilk yoruma
-eklenir. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
-Kişisel not hattı (not_post.py): kullanıcının Telegram notundan onaylı post. Botun tek okuyucusu
-telegram_oku()'dur; düğmeleri ve mesajları ilgili hatta dağıtır.
+Her ikisi de kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
+AI hattı: Pazartesi. Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki 'Paylaşma' düğmesi iptal
+eder, link ilk yoruma eklenir. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
 """
 import json
 import time
@@ -15,7 +12,6 @@ from zoneinfo import ZoneInfo
 
 import config
 import main
-import not_post
 import sirket
 import telegram_onay as tg
 
@@ -56,12 +52,6 @@ class Kisisel:
 
     def izinli(self):
         return True
-
-    def atla(self, s):
-        """Pazartesi kişisel not postu sıradaysa o hafta haber listesi üretilmez (arama ve görsel de yapılmaz)."""
-        if not_post.o_gun_var(datetime.fromisoformat(s["paylasim"]).date()):
-            return "Bugün senin notundan hazırlanan kişisel post çıkacak, bu hafta AI haber listesi yok."
-        return None
 
     def yorum(self, s):
         return ""
@@ -118,9 +108,6 @@ class Sirket(Kisisel):
 
     def izinli(self):
         return config.SIRKET_MOD == "acik"
-
-    def atla(self, s):
-        return None
 
     def yorum(self, s):
         """Link ilk yoruma. Çift yorum olmasın diye önce denendi işaretlenir; hata postu bozmaz."""
@@ -188,9 +175,6 @@ def adim(s, hat=KISISEL):
     asama = s["asama"]
     simdi = datetime.now(SAAT)
     if asama == "uretim":
-        if mesaj := hat.atla(s):
-            bitir(s, mesaj, hat)
-            return
         if gec_kaldi(s, simdi):
             bitir(s, "Paylaşım saati kaçırıldı, bu post atlandı.", hat)
             return
@@ -242,34 +226,23 @@ def onizle_kaydet(s, hat):
 
 
 def telegram_oku(durumlar):
-    """Botun tek okuyucusu: güncellemeleri bir kez alır, yalnız sahibin sohbetini kabul eder,
-    'Paylaşma' düğmelerini müşteri içeriği hattına, mesajları ve not düğmelerini not hattına verir."""
+    """Botun tek okuyucusu: düğme basışlarını bir kez alır, yalnız sahibin sohbetini kabul eder,
+    'Paylaşma' düğmelerini müşteri içeriği hattına verir."""
     t = oku(TG_DURUM)
-    ilk = "offset" not in t
-    if ilk:
+    if "offset" not in t:
         t["offset"] = oku(SIRKET_DURUM).get("offset", 0)  # eski sürümde okuma noktası buradaydı
     guncel = tg.guncellemeler(t["offset"])
     if not guncel:
         return
     t["offset"] = guncel[-1]["update_id"] + 1
-    yaz(t, TG_DURUM)  # En çok bir kez işlenir; bozuk bir mesaj sonsuza dek yeniden okunmaz.
-    iptaller, notlar = [], []
-    for g in guncel:
-        q = g.get("callback_query")
-        mesaj = (q or {}).get("message") or g.get("message") or {}
-        if str(mesaj.get("chat", {}).get("id")) != str(config.TG_CHAT_ID):
-            continue
-        if q and q.get("data", "").startswith("iptal:"):
-            iptaller.append(g)
-        elif q or not ilk:  # ilk okumada eski sürümün hiç okumadığı bekleyen mesajlar not sayılmaz
-            notlar.append(g)
+    yaz(t, TG_DURUM)  # En çok bir kez işlenir.
+    iptaller = [g for g in guncel if (q := g.get("callback_query"))
+                and str(q.get("message", {}).get("chat", {}).get("id")) == str(config.TG_CHAT_ID)]
     if iptaller and SIRKET in durumlar:
         dugmeleri_oku(durumlar[SIRKET], iptaller)
-    elif iptaller:
+    else:
         for g in iptaller:
             tg.dugme_cevapla(g["callback_query"]["id"], "Bu önizleme artık geçerli değil.")
-    if notlar:
-        not_post.isle(notlar)
 
 
 def dugmeleri_oku(s, guncel):
@@ -305,7 +278,7 @@ def ilerlet(hat, s):
 
 
 def tur(hatlar, durumlar, bildirildi, bekle):
-    """Önce Telegram'ı okur, sonra not hattını ve her hattı sırayla ilerletir; bir hattın hatası ötekini durdurmaz."""
+    """Önce Telegram düğmelerini okur, sonra her hattı sırayla ilerletir; bir hattın hatası ötekini durdurmaz."""
     global OKUMA_HATASI
     try:
         telegram_oku(durumlar)
@@ -314,7 +287,7 @@ def tur(hatlar, durumlar, bildirildi, bekle):
             UYARILAN.discard("dugme")
             main.log("Telegram okuması düzeldi")
             try:
-                tg.bilgi("Telegram okuması düzeldi. 'Paylaşma' düğmesi ve not taslakları yine çalışıyor.")
+                tg.bilgi("Telegram okuması düzeldi. 'Paylaşma' düğmesi yine çalışıyor.")
             except Exception:
                 pass
     except Exception as exc:
@@ -325,23 +298,10 @@ def tur(hatlar, durumlar, bildirildi, bekle):
             UYARILAN.add("dugme")
             main.log(f"Telegram {OKUMA_HATASI} kez üst üste okunamadı, uyarıldı")
             try:
-                tg.bilgi("Telegram mesajları bir dakikadır okunamıyor. 'Paylaşma' düğmesi ve not taslakları "
-                         "düzelene kadar çalışmaz. Düzelince haber vereceğim.")
+                tg.bilgi("Telegram bir dakikadır okunamıyor. 'Paylaşma' düğmesi düzelene kadar çalışmaz. "
+                         "Düzelince haber vereceğim.")
             except Exception:
                 pass
-    if time.monotonic() >= bekle.get("not", 0):
-        try:
-            not_post.ilerlet()
-            bildirildi.discard("not")
-        except Exception as exc:
-            main.log(f"Kişisel not: İş hatası: {type(exc).__name__}")
-            bekle["not"] = time.monotonic() + 60
-            if "not" not in bildirildi:
-                try:
-                    tg.bilgi("Kişisel not postunda hata oluştu. Bağlantı ve hesap yetkileri kontrol edilmeli.")
-                except Exception:
-                    pass
-                bildirildi.add("not")
     for hat in hatlar:
         if time.monotonic() < bekle.get(hat, 0):
             continue
