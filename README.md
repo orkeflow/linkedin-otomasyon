@@ -34,7 +34,7 @@ Pazartesi, Çarşamba, Cuma. Salı ve Perşembe paylaşım yok (kullanıcı kara
 ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
 **Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
 WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
-yazı varsa onun tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
+yazılar varsa (en çok 3, hepsi tek postta) onların tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
 `prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
 ağzından. Konular `prompts/sirket_konular.json` içinden en uzun süredir kullanılmayan seçilir; tek
 bilgi kaynağı `prompts/orkeflow_bilgi.md`. Fiyat, yüzde, uydurma müşteri, teknik terim kalite

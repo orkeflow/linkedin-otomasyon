@@ -1,6 +1,6 @@
 """Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
 
-Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; her Cuma WhatsApp
+Çarşamba henüz tanıtılmamış blog yazılarının (birden çoksa hepsi tek postta) tanıtımı, yoksa sırayla otomasyon ya da ipucu; her Cuma WhatsApp
 Sipariş Asistanı. Link postta değil, paylaşımdan sonra ilk yorumda.
 (Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
@@ -24,6 +24,7 @@ import main
 
 DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba yeni blog yoksa, sırayla
 BLOG_GUN = 14  # bundan eski blog yazısı tanıtılmaz
+BLOG_EN_COK = 3  # tek posta sığan yazı sayısı; blog haftada 2 yazı çıkarır, LinkedIn haftada 1 kez tanıtır
 SINIR = 900
 LINK = "https://orkeflow.com"
 GECMIS = config.CIKTI / "sirket_paylasilanlar.json"
@@ -63,20 +64,24 @@ def konu_sec(tur: str) -> dict:
 
 
 def son_kullanim() -> dict:
+    """Konu kimliği > son kullanım. Birden çok yazıyı tanıtan postun kimliği '|' ile birleşiktir."""
     son = {}
     for k in gecmis_oku():
-        son[k.get("konu")] = max(son.get(k.get("konu"), ""), k["tarih"])
+        for kimlik in (k.get("konu") or "").split("|"):
+            son[kimlik] = max(son.get(kimlik, ""), k["tarih"])
     return son
 
 
-def yeni_blog(simdi: datetime | None = None) -> dict | None:
-    """Blog akışından son BLOG_GUN içinde yayınlanmış, daha önce tanıtılmamış en yeni yazı."""
+def yeni_bloglar(simdi: datetime | None = None) -> list[dict]:
+    """Blog akışından son BLOG_GUN içinde yayınlanmış, daha önce tanıtılmamış yazılar, en yeni önce.
+    Yalnız en yeniyi almak blog haftada 2 yazı çıkarırken her hafta birini atlatıyordu."""
     simdi = simdi or datetime.now(timezone.utc)
+    yazilar = []
     try:
         r = requests.get(config.BLOG_RSS, timeout=30)
         if not r.ok:
             main.log(f"Blog akışı okunamadı: {r.status_code}")
-            return None
+            return []
         kullanilan = son_kullanim()
         for item in ET.fromstring(r.text).iter("item"):
             link = (item.findtext("link") or "").strip()
@@ -85,17 +90,26 @@ def yeni_blog(simdi: datetime | None = None) -> dict | None:
                 continue
             if simdi - parsedate_to_datetime(item.findtext("pubDate")) > timedelta(days=BLOG_GUN):
                 continue
-            return {"id": kimlik, "baslik": (item.findtext("title") or "").strip(),
-                    "aci": (item.findtext("description") or "").strip(), "link": link}
+            yazilar.append({"id": kimlik, "baslik": (item.findtext("title") or "").strip(),
+                            "aci": (item.findtext("description") or "").strip(), "link": link})
     except Exception as exc:
         main.log(f"Blog akışı okunamadı: {type(exc).__name__}")
-    return None
+        return []
+    return yazilar[:BLOG_EN_COK]
+
+
+def blog_konusu(yazilar: list[dict]) -> dict:
+    """Yazıları tek post konusuna çevirir: kimlikler '|' ile, linkler satır satır (hepsi ilk yoruma)."""
+    return {"id": "|".join(y["id"] for y in yazilar), "baslik": " / ".join(y["baslik"] for y in yazilar),
+            "aci": " / ".join(y["aci"] for y in yazilar), "link": "\n".join(y["link"] for y in yazilar),
+            "yazilar": yazilar}
 
 
 def blog_kapagi(link: str) -> bytes | None:
     """Blog yazarı her yazıya aynı tasarımda kapak koyar (/media/blog/<slug>.jpg). Varsa onu PNG olarak
-    döner; yeni görsel çizilmez, OpenAI maliyeti düşer. Yoksa ya da uygun değilse None."""
-    slug = link.rstrip("/").rsplit("/", 1)[-1]
+    döner; yeni görsel çizilmez, OpenAI maliyeti düşer. Yoksa ya da uygun değilse None.
+    Birden çok yazıda ilk (en yeni) yazının kapağı kullanılır."""
+    slug = link.split()[0].rstrip("/").rsplit("/", 1)[-1]
     try:
         r = requests.get(f"https://orkeflow.com/media/blog/{slug}.jpg", timeout=30)
         if not r.ok:
@@ -109,10 +123,10 @@ def blog_kapagi(link: str) -> bytes | None:
 
 
 def gun_turu(gun: date) -> str:
-    """Her Cuma Sipariş Asistanı; Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
+    """Her Cuma Sipariş Asistanı; Çarşamba tanıtılmamış blog yazısı varsa blog, yoksa otomasyon/ipucu sırayla."""
     if gun.weekday() == 4:
         return "siparis_asistani"
-    if yeni_blog():
+    if yeni_bloglar():
         return "blog"
     son, konular = son_kullanim(), konulari_oku()
     return min(DONUSUMLU, key=lambda tur: max((son.get(k["id"], "") for k in konular[tur]), default=""))
@@ -124,6 +138,8 @@ def onceki_postlar(adet: int = 4) -> str:
 
 def yorum_metni(link: str) -> str:
     """Link postta değil ilk yorumda durur; LinkedIn linkli postu daha az kişiye gösteriyor."""
+    if len(linkler := link.split()) > 1:
+        return "Yazıların tamamı:\n" + "\n".join(linkler)
     return f"Yazının tamamı: {link}" if "/blog/" in link else f"Ayrıntılar: {link}"
 
 
@@ -160,13 +176,14 @@ def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
 def uret(tur: str):
     klasor = config.CIKTI / "sirket" / datetime.now().strftime("%Y-%m-%d_%H%M")
     bilgi = config.prompt("orkeflow_bilgi")
-    konu = yeni_blog() if tur == "blog" else None
-    if tur == "blog" and not konu:
+    yazilar = yeni_bloglar() if tur == "blog" else []
+    if tur == "blog" and not yazilar:
         tur = "ipucu"  # akış bu arada boşaldıysa müşteri içeriğine düş
-    if konu:
-        main.log(f"Blog tanıtımı yazılıyor: {konu['baslik']}")
-        istek = config.prompt("blog_tanitim", BASLIK=konu["baslik"], OZET=konu["aci"],
-                              BILGI=bilgi, ONCEKI=onceki_postlar())
+    if yazilar:
+        konu = blog_konusu(yazilar)
+        main.log(f"Blog tanıtımı yazılıyor ({len(yazilar)} yazı): {konu['baslik']}")
+        liste = "\n\n".join(f"{i}. Başlık: {y['baslik']}\nÖzet: {y['aci']}" for i, y in enumerate(yazilar, 1))
+        istek = config.prompt("blog_tanitim", YAZILAR=liste, BILGI=bilgi, ONCEKI=onceki_postlar())
     else:
         konu = konu_sec(tur)
         main.log(f"Müşteri içeriği yazılıyor ({tur}): {konu['baslik']}")

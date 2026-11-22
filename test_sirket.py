@@ -167,7 +167,7 @@ class SirketTest(unittest.TestCase):
 
     def test_her_cuma_siparis_asistani(self):
         konular = {"otomasyon": [{"id": "o1"}], "ipucu": [{"id": "i1"}], "siparis_asistani": [{"id": "s1"}]}
-        with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}) as blog,                 patch.object(sirket, "konulari_oku", return_value=konular):
+        with patch.object(sirket, "yeni_bloglar", return_value=[{"id": "blog:x"}]) as blog,                 patch.object(sirket, "konulari_oku", return_value=konular):
             self.assertEqual(sirket.gun_turu(date(2026, 11, 27)), "siparis_asistani")
             self.assertEqual(sirket.gun_turu(date(2026, 12, 4)), "siparis_asistani")  # Cuma blog tanıtmaz
             self.assertEqual(sirket.gun_turu(date(2026, 12, 11)), "siparis_asistani")
@@ -175,12 +175,12 @@ class SirketTest(unittest.TestCase):
             blog.assert_not_called()
 
     def test_carsamba_yeni_blog_varsa_blog(self):
-        with patch.object(sirket, "yeni_blog", return_value={"id": "blog:x"}):
+        with patch.object(sirket, "yeni_bloglar", return_value=[{"id": "blog:x"}]):
             self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "blog")
 
     def test_carsamba_blog_yoksa_donusumlu(self):
         konular = {"otomasyon": [{"id": "o1"}], "ipucu": [{"id": "i1"}], "siparis_asistani": [{"id": "s1"}]}
-        with patch.object(sirket, "yeni_blog", return_value=None), \
+        with patch.object(sirket, "yeni_bloglar", return_value=[]), \
                 patch.object(sirket, "konulari_oku", return_value=konular):
             self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "otomasyon")
             sirket.gecmise_ekle("p", "o1")
@@ -188,23 +188,48 @@ class SirketTest(unittest.TestCase):
             sirket.gecmise_ekle("p2", "i1")
             self.assertEqual(sirket.gun_turu(date(2026, 11, 18)), "otomasyon")
 
-    def test_yeni_blog_rss_den_secilir(self):
+    def test_yeni_bloglar_rss_den_secilir(self):
         bugun = datetime(2026, 11, 19, 5, tzinfo=timezone.utc)
         with patch.object(sirket.requests, "get", return_value=MagicMock(status_code=200, text=RSS, ok=True)):
-            yazi = sirket.yeni_blog(bugun)
-            self.assertEqual(yazi["id"], "blog:https://orkeflow.com/blog/yeni-yazi")
-            self.assertEqual(yazi["link"], "https://orkeflow.com/blog/yeni-yazi")
-            self.assertEqual(yazi["baslik"], "Yeni yazı")
-            self.assertIn("özet", yazi["aci"])
-            sirket.gecmise_ekle("paylaşıldı", yazi["id"])
-            self.assertEqual(sirket.yeni_blog(bugun)["id"], "blog:https://orkeflow.com/blog/orta-yazi")
+            yazilar = sirket.yeni_bloglar(bugun)
+            self.assertEqual([y["id"] for y in yazilar], ["blog:https://orkeflow.com/blog/yeni-yazi",
+                                                          "blog:https://orkeflow.com/blog/orta-yazi"])  # eski: 14 günü geçti
+            self.assertEqual(yazilar[0]["link"], "https://orkeflow.com/blog/yeni-yazi")
+            self.assertEqual(yazilar[0]["baslik"], "Yeni yazı")
+            self.assertIn("özet", yazilar[0]["aci"])
+            sirket.gecmise_ekle("paylaşıldı", "blog:https://orkeflow.com/blog/yeni-yazi")
+            self.assertEqual([y["id"] for y in sirket.yeni_bloglar(bugun)], ["blog:https://orkeflow.com/blog/orta-yazi"])
             sirket.gecmise_ekle("paylaşıldı", "blog:https://orkeflow.com/blog/orta-yazi")
-            self.assertIsNone(sirket.yeni_blog(bugun))  # kalan yazı 14 günden eski
+            self.assertEqual(sirket.yeni_bloglar(bugun), [])
+
+    def test_birlikte_tanitilan_yazilar_ikisi_de_kullanildi_sayilir(self):
+        bugun = datetime(2026, 11, 19, 5, tzinfo=timezone.utc)
+        with patch.object(sirket.requests, "get", return_value=MagicMock(status_code=200, text=RSS, ok=True)):
+            konu = sirket.blog_konusu(sirket.yeni_bloglar(bugun))
+            sirket.gecmise_ekle("paylaşıldı", konu["id"])
+            self.assertEqual(sirket.yeni_bloglar(bugun), [])
+        self.assertEqual(sirket.yorum_metni(konu["link"]), "Yazıların tamamı:\nhttps://orkeflow.com/blog/yeni-yazi\n"
+                                                           "https://orkeflow.com/blog/orta-yazi")
+
+    def test_iki_yazi_tek_postta_tanitilir(self):
+        yazilar = [{"id": "blog:https://orkeflow.com/blog/a", "baslik": "Yazı A", "aci": "A özeti.",
+                    "link": "https://orkeflow.com/blog/a"},
+                   {"id": "blog:https://orkeflow.com/blog/b", "baslik": "Yazı B", "aci": "B özeti.",
+                    "link": "https://orkeflow.com/blog/b"}]
+        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_bloglar", return_value=yazilar),                 patch.object(sirket, "blog_kapagi", return_value=png()) as kapak,                 patch.object(sirket.main, "sohbet", return_value=POST) as sohbet, patch.object(sirket.main, "log"):
+            _, konu, *_, hatalar = sirket.hazirla("blog")
+        istek = sohbet.call_args.args[1]
+        for parca in ("Yazı A", "A özeti.", "Yazı B", "B özeti.", "hiçbirini atlama"):
+            self.assertIn(parca, istek)
+        self.assertNotIn("orkeflow.com/blog/", istek)
+        self.assertEqual(konu["id"], "blog:https://orkeflow.com/blog/a|blog:https://orkeflow.com/blog/b")
+        kapak.assert_called_once_with("https://orkeflow.com/blog/a\nhttps://orkeflow.com/blog/b")
+        self.assertEqual(hatalar, [])
 
     def test_blog_kapagi_varsa_yeni_gorsel_cizilmez(self):
         yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Özet.",
                 "link": "https://orkeflow.com/blog/yeni-yazi"}
-        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
+        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_bloglar", return_value=[yazi]), \
                 patch.object(sirket, "blog_kapagi", return_value=png()) as kapak, \
                 patch.object(sirket.main, "sohbet", return_value=POST) as sohbet, \
                 patch.object(sirket.main, "gorsel_ciz") as ciz, patch.object(sirket.main, "log"):
@@ -230,10 +255,10 @@ class SirketTest(unittest.TestCase):
 
     def test_rss_okunamazsa_blog_yok(self):
         with patch.object(sirket.requests, "get", side_effect=TimeoutError), patch.object(sirket.main, "log"):
-            self.assertIsNone(sirket.yeni_blog())
+            self.assertEqual(sirket.yeni_bloglar(), [])
         with patch.object(sirket.requests, "get", return_value=MagicMock(status_code=404, text="", ok=False)), \
                 patch.object(sirket.main, "log"):
-            self.assertIsNone(sirket.yeni_blog())
+            self.assertEqual(sirket.yeni_bloglar(), [])
 
     def test_blog_tanitimi_linksiz_link_yorumda(self):
         yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Bir özet.",
@@ -246,7 +271,7 @@ class SirketTest(unittest.TestCase):
         def sahte(model, metin):
             istekler.append(metin)
             return POST if len(istekler) == 1 else "talimat"
-        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
+        with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_bloglar", return_value=[yazi]), \
                 patch.object(sirket, "blog_kapagi", return_value=None), \
                 patch.object(sirket.main, "sohbet", side_effect=sahte), \
                 patch.object(sirket.main, "gorsel_ciz", return_value=png()), patch.object(sirket.main, "log"):

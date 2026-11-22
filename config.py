@@ -27,7 +27,7 @@ PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "08:30")
 GEC_KALMA_SAAT = float(os.getenv("GEC_KALMA_SAAT", "4"))
 # Müşteri içeriği (Salı, Perşembe) kişisel profilde bu saatte çıkar.
 SIRKET_PAYLASIM_SAATI = os.getenv("SIRKET_PAYLASIM_SAATI", "08:30")
-# Perşembe tanıtılacak yeni blog yazısı bu akıştan okunur.
+# Çarşamba tanıtılacak yeni blog yazıları bu akıştan okunur.
 BLOG_RSS = os.getenv("BLOG_RSS", "https://orkeflow.com/blog/rss.xml")
 
 MODEL_ARASTIRMA = "gpt-4.1"
