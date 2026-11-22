@@ -31,7 +31,7 @@ RSS = """<?xml version="1.0" encoding="UTF-8"?>
 POST = ("Bayileriniz siparişi WhatsApp'tan mı yazıyor?\n\n\"5 koli spagetti, 2 çuval şeker.\"\n\n"
         "Bu mesajı birinin okuyup sisteme girmesi gerekiyor. Müşterileriniz beklemesin.\n\n"
         "✔ Ürünleri listenizle eşleştirir.\n✔ Bayi onaylayınca sipariş kaydolur.\n\n"
-        "Konuşalım: https://orkeflow.com\n\n#WhatsApp #Otomasyon")
+        "Konuşalım, linki ilk yoruma bıraktım.\n\n#WhatsApp #Otomasyon")
 
 
 def png(boyut=(1536, 1024), renk=(250, 247, 242)):
@@ -48,6 +48,32 @@ class LinkedinTest(unittest.TestCase):
                 patch.object(linkedin.requests, "put") as put:
             sonuc = linkedin.paylas("metin", b"png", **kw)
         return sonuc, post, put
+
+    def test_gorselsiz_post_yalniz_yazi(self):
+        cevap = MagicMock(status_code=201, headers={"x-restli-id": "urn:li:share:4"})
+        with patch.object(linkedin.requests, "post", return_value=cevap) as post, \
+                patch.object(linkedin.requests, "put") as put, \
+                patch.object(linkedin.config, "LI_PERSON_URN", "urn:li:person:x"), \
+                patch.object(linkedin.config, "LI_TOKEN", "t"):
+            self.assertEqual(linkedin.paylas("metin", None), "urn:li:share:4")
+        put.assert_not_called()
+        self.assertEqual(post.call_count, 1)
+        self.assertNotIn("content", post.call_args.kwargs["json"])
+
+    def test_yorum_ilk_yoruma_link_yazar(self):
+        with patch.object(linkedin.requests, "post", side_effect=[MagicMock(status_code=500, text="x"),
+                                                                 MagicMock(status_code=201)]) as post, \
+                patch.object(linkedin.time, "sleep"), \
+                patch.object(linkedin.config, "LI_PERSON_URN", "urn:li:person:x"):
+            linkedin.yorum_yaz("urn:li:share:7", "Ayrıntılar: https://orkeflow.com")
+        self.assertEqual(post.call_count, 2)  # ilk deneme kalırsa bir kez daha
+        self.assertEqual(post.call_args.args[0],
+                         "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Ashare%3A7/comments")
+        self.assertEqual(post.call_args.kwargs["json"], {"actor": "urn:li:person:x", "object": "urn:li:share:7",
+                                                         "message": {"text": "Ayrıntılar: https://orkeflow.com"}})
+        with patch.object(linkedin.requests, "post", return_value=MagicMock(status_code=403, text="yetki")), \
+                patch.object(linkedin.time, "sleep"), self.assertRaises(RuntimeError):
+            linkedin.yorum_yaz("urn:li:share:7", "x")
 
     def test_varsayilan_kisisel(self):
         with patch.object(linkedin.config, "LI_PERSON_URN", "urn:li:person:x"), \
@@ -84,8 +110,9 @@ class SirketTest(unittest.TestCase):
                 self.assertTrue(self.hatalar(POST.replace("Bu mesajı", kotu + ". Bu mesajı")))
 
     def test_her_kural_ayri_yakalanir(self):
-        kotuler = ["", POST + "x" * 900, POST.replace("https://orkeflow.com", "orkeflow"),
-                   POST.replace("Konuşalım:", "Konuşalım https://orkeflow.com"),
+        kotuler = ["", POST + "x" * 900, POST.replace("Konuşalım,", "Konuşalım: https://orkeflow.com"),
+                   POST.replace("Konuşalım,", "orkeflow.com adresinden konuşalım,"),
+                   POST.replace("Konuşalım,", "www.ornek.net, konuşalım,"),
                    POST.replace("Konuşalım", "Kurulum 9.900 TL, konuşalım"),
                    POST.replace("Konuşalım", "Fiyat için konuşalım"),
                    POST.replace("Konuşalım", "%40 tasarruf, konuşalım"),
@@ -177,10 +204,9 @@ class SirketTest(unittest.TestCase):
     def test_blog_kapagi_varsa_yeni_gorsel_cizilmez(self):
         yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Özet.",
                 "link": "https://orkeflow.com/blog/yeni-yazi"}
-        post = POST.replace("https://orkeflow.com", yazi["link"])
         with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
                 patch.object(sirket, "blog_kapagi", return_value=png()) as kapak, \
-                patch.object(sirket.main, "sohbet", return_value=post) as sohbet, \
+                patch.object(sirket.main, "sohbet", return_value=POST) as sohbet, \
                 patch.object(sirket.main, "gorsel_ciz") as ciz, patch.object(sirket.main, "log"):
             *_, hatalar = sirket.hazirla("blog")
         kapak.assert_called_once_with(yazi["link"])
@@ -209,18 +235,17 @@ class SirketTest(unittest.TestCase):
                 patch.object(sirket.main, "log"):
             self.assertIsNone(sirket.yeni_blog())
 
-    def test_blog_tanitimi_blog_linkini_ister(self):
+    def test_blog_tanitimi_linksiz_link_yorumda(self):
         yazi = {"id": "blog:https://orkeflow.com/blog/yeni-yazi", "baslik": "Yeni yazı", "aci": "Bir özet.",
                 "link": "https://orkeflow.com/blog/yeni-yazi"}
-        post = POST.replace("https://orkeflow.com", yazi["link"])
-        self.assertEqual(sirket.kalite_kontrol(post, png(), yazi["link"]), [])
-        self.assertTrue(sirket.kalite_kontrol(POST, png(), yazi["link"]))  # ana sayfa linki yetmez
-        self.assertTrue(sirket.kalite_kontrol(post + " https://orkeflow.com", png(), yazi["link"]))
+        self.assertTrue(sirket.kalite_kontrol(POST + "\n" + yazi["link"], png()))
+        self.assertEqual(sirket.yorum_metni(yazi["link"]), f"Yazının tamamı: {yazi['link']}")
+        self.assertEqual(sirket.yorum_metni(sirket.LINK), "Ayrıntılar: https://orkeflow.com")
         istekler = []
 
         def sahte(model, metin):
             istekler.append(metin)
-            return post if len(istekler) == 1 else "talimat"
+            return POST if len(istekler) == 1 else "talimat"
         with patch.object(sirket.config, "CIKTI", self.root), patch.object(sirket, "yeni_blog", return_value=yazi), \
                 patch.object(sirket, "blog_kapagi", return_value=None), \
                 patch.object(sirket.main, "sohbet", side_effect=sahte), \
@@ -228,7 +253,8 @@ class SirketTest(unittest.TestCase):
             _, konu, *_ , hatalar = sirket.hazirla("blog")
         self.assertEqual(konu["id"], yazi["id"])
         self.assertIn("Yeni yazı", istekler[0])
-        self.assertIn(yazi["link"], istekler[0])
+        self.assertNotIn(yazi["link"], istekler[0])
+        self.assertIn("ilk yorum", istekler[0])
         self.assertIn("Blogda Yeni Yazı", istekler[1])  # blog görsel talimatı
         self.assertIn("Bir özet.", istekler[1])
         self.assertEqual(hatalar, [])
@@ -272,12 +298,19 @@ class TelegramTest(unittest.TestCase):
             telegram_onay.onizleme("metin", b"g", "baslik")
         self.assertNotIn("reply_markup", cagir.call_args.kwargs["data"])
 
-    def test_guncellemeler_yalniz_dugme_ister(self):
+    def test_dugmeli_mesaj(self):
+        with patch.object(telegram_onay, "_cagir", return_value={"message_id": 9}) as cagir:
+            self.assertEqual(telegram_onay.bilgi("metin", dugmeler=[("A", "a"), ("B", "b")]), 9)
+        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["reply_markup"]),
+                         {"inline_keyboard": [[{"text": "A", "callback_data": "a"},
+                                               {"text": "B", "callback_data": "b"}]]})
+
+    def test_guncellemeler_mesaj_ve_dugme_ister(self):
         with patch.object(telegram_onay, "_cagir", return_value=[]) as cagir:
             self.assertEqual(telegram_onay.guncellemeler(5), [])
         self.assertEqual(cagir.call_args.args[0], "getUpdates")
         self.assertEqual(cagir.call_args.kwargs["data"]["offset"], 5)
-        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["callback_query"])
+        self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["message", "callback_query"])
 
     def test_uzun_aciklama_telegram_sinirini_asmaz(self):
         # Telegram 1024 sınırını UTF-16 birimiyle sayar; emoji iki birimdir.

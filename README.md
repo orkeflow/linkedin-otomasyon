@@ -27,8 +27,10 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 - LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
   Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
 
-İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım).
-**AI hattı**: Pazartesi "Haftanın AI gelişmeleri" listesi. (Tek haber biçimi, `--tek`, kodda duruyor
+İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım). Haftada üç post:
+Pazartesi, Çarşamba, Cuma. Salı ve Perşembe paylaşım yok (kullanıcı kararı).
+**AI hattı**: Pazartesi "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi (okur KOBİ sahibi).
+O Pazartesi için onaylı kişisel not postu sıradaysa haber listesi hiç üretilmez. (Tek haber biçimi, `--tek`, kodda duruyor
 ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
 **Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Cuma iki haftada bir
 WhatsApp Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon ya da ipucu; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
@@ -36,17 +38,32 @@ yazı varsa onun tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/
 `prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
 ağzından. Konular `prompts/sirket_konular.json` içinden en uzun süredir kullanılmayan seçilir; tek
 bilgi kaynağı `prompts/orkeflow_bilgi.md`. Fiyat, yüzde, uydurma müşteri, teknik terim kalite
-kontrolünde yakalanır; postta tek link olur. Önizleme Telegram'a "Paylaşma" düğmesiyle gelir; önizleme
+kontrolünde yakalanır. Postta link olmaz: LinkedIn linkli postu daha az kişiye gösterir. Paylaşımdan sonra
+link ilk yoruma yazılır (`linkedin.yorum_yaz`; blog için "Yazının tamamı: <link>", diğerleri
+"Ayrıntılar: https://orkeflow.com"). Yorum bir kez denenir; olmazsa post bozulmaz, Telegram linki elle
+eklemeyi söyler. Önizleme Telegram'a "Paylaşma" düğmesiyle gelir; önizleme
 gitmeden paylaşılmaz, iptal için en az 30 dakika kalır. `SIRKET_MOD`: `kapali` (varsayılan),
 `onizleme` (üretir, paylaşmaz), `acik` (paylaşır). Durum `/data/sirket.json`, geçmiş
 `/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
-Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
+**Kişisel not hattı** (`not_post.py`): kullanıcı bota yazı, sesli mesaj ya da açıklamalı fotoğraf atar.
+Ses `gpt-4o-transcribe` ile yazıya çevrilir, `prompts/10_not_post.md` ile kullanıcının ağzından post
+taslağı yazılır (yalnız notta olan bilgi, kişi/firma adı yok, link yok, en çok 1000 karakter) ve
+"Paylaş / Yeniden yaz / Vazgeç" düğmeleriyle gelir. Taslak beklerken gelen her mesaj düzeltme sayılır.
+Onaylanan post sıradaki Pazartesi 08:30'da AI listesinin yerine çıkar; Pazartesi 05:00 üretimi
+başlamışsa bir sonraki Pazartesiye kalır. Fotoğraf varsa o kullanılır, yoksa yalnız yazı paylaşılır.
+Pazar 20:00'de o hafta not gelmediyse `prompts/not_sorulari.json`'dan tek bir soru sorulur.
+Durum `/data/not.json`, geçmiş `/data/not_paylasilanlar.json`, fotoğraflar `/data/not/`.
+Botun tek okuyucusu `sunucu.telegram_oku()`'dur (okuma noktası `/data/telegram.json`); 'Paylaşma'
+düğmelerini müşteri içeriği hattına, mesajları ve not düğmelerini not hattına verir.
 
-Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
+Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`,
+`python not_post.py --deneme "not metni"`.
+
+Kontrol: `python -m unittest test_sunucu test_sirket test_not_post -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
 Pazartesi 05:00'te bu haftanın AI haberlerini web'de arar,
-"Haftanın en önemli 5 AI gelişmesi" postunu ve Orkeflow renklerinde (kırık beyaz, grafit,
+işletme sahibine en yakın 3 gelişmeyi anlatan postu ve Orkeflow renklerinde (kırık beyaz, grafit,
 turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
 numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
 gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com") basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde

@@ -1,4 +1,4 @@
-"""LinkedIn Otomasyonu: haftanın AI haberleri > post > Orkeflow görseli > kalite kontrolü > LinkedIn.
+"""LinkedIn Otomasyonu: haftanın işletmeleri ilgilendiren AI haberleri > post > Orkeflow görseli > kalite kontrolü > LinkedIn.
 
 Kullanım:
   python main.py            tam akış, onaysız paylaşır
@@ -9,6 +9,7 @@ Kullanım:
 import base64
 import io
 import json
+import os
 import re
 import sys
 from datetime import date, datetime, timedelta
@@ -230,8 +231,8 @@ def kalite_kontrol(post: str, gorsel: bytes, tur: str = "liste") -> list[str]:
         hatalar.append(f"Post {len(post)} karakter, sınır {sinir}.")
     if tur == "liste":
         madde = madde_sayisi(post)
-        if madde < 3:
-            hatalar.append(f"Numaralı madde sayısı {madde}, en az 3 olmalı.")
+        if not 2 <= madde <= 3:
+            hatalar.append(f"Numaralı madde sayısı {madde}, 2 ile 3 arası olmalı.")
         giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])", post.strip().splitlines()[0])
         if giris and int(giris.group(1)) != madde:
             hatalar.append(f"Girişte {giris.group(1)} yazıyor ama {madde} madde var.")
@@ -307,6 +308,21 @@ def gecmise_ekle(post: str) -> None:
     kayitlar.append({"tarih": datetime.now().isoformat(timespec="seconds"), "post": post})
     GECMIS.parent.mkdir(exist_ok=True)
     GECMIS.write_text(json.dumps(kayitlar[-50:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def json_yaz(yol, veri) -> None:
+    """Yarım yazılmış dosya kalmasın diye önce geçici dosyaya yazar, sonra yerine koyar."""
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    gecici = yol.with_suffix(".tmp")
+    with gecici.open("w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    gecici.replace(yol)
+
+
+def json_oku(yol) -> dict:
+    return json.loads(yol.read_text(encoding="utf-8")) if yol.exists() else {}
 
 
 def kaydet(klasor, ad: str, icerik) -> None:

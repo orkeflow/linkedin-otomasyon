@@ -1,11 +1,13 @@
-"""Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok.
+"""Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok; bir de kişisel not hattı.
 
-Her ikisi de kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
-AI hattı: Pazartesi. Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki
-'Paylaşma' düğmesi iptal eder. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
+Her iki hat da kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
+AI hattı: Pazartesi; o Pazartesi kişisel not postu sıradaysa haber listesi üretilmez.
+Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki 'Paylaşma' düğmesi iptal eder, link ilk yoruma
+eklenir. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
+Kişisel not hattı (not_post.py): kullanıcının Telegram notundan onaylı post. Botun tek okuyucusu
+telegram_oku()'dur; düğmeleri ve mesajları ilgili hatta dağıtır.
 """
 import json
-import os
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,12 +15,14 @@ from zoneinfo import ZoneInfo
 
 import config
 import main
+import not_post
 import sirket
 import telegram_onay as tg
 
 SAAT = ZoneInfo("Europe/Istanbul")
 DURUM = config.CIKTI / "sunucu.json"
 SIRKET_DURUM = config.CIKTI / "sirket.json"
+TG_DURUM = config.CIKTI / "telegram.json"  # Telegram okuma noktası
 GUNLER = (0,)  # AI hattı: Pazartesi
 ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
@@ -51,6 +55,15 @@ class Kisisel:
     def izinli(self):
         return True
 
+    def atla(self, s):
+        """Pazartesi kişisel not postu sıradaysa o hafta haber listesi üretilmez (arama ve görsel de yapılmaz)."""
+        if not_post.o_gun_var(datetime.fromisoformat(s["paylasim"]).date()):
+            return "Bugün senin notundan hazırlanan kişisel post çıkacak, bu hafta AI haber listesi yok."
+        return None
+
+    def yorum(self, s):
+        return ""
+
     def paylas(self, s):
         return main.linkedin.paylas(s["post"], Path(s["gorsel"]).read_bytes())
 
@@ -82,7 +95,7 @@ class Sirket(Kisisel):
     def uret(self, s):
         tur = sirket.gun_turu(datetime.fromisoformat(s["paylasim"]).date())
         k, konu, post, gorsel, hatalar = sirket.hazirla(tur)
-        return k, post, gorsel, hatalar, {"konu": konu["id"]}
+        return k, post, gorsel, hatalar, {"konu": konu["id"], "link": konu.get("link", sirket.LINK)}
 
     def onizle(self, s, gorsel):
         if not self.izinli():
@@ -104,6 +117,22 @@ class Sirket(Kisisel):
     def izinli(self):
         return config.SIRKET_MOD == "acik"
 
+    def atla(self, s):
+        return None
+
+    def yorum(self, s):
+        """Link ilk yoruma. Çift yorum olmasın diye önce denendi işaretlenir; hata postu bozmaz."""
+        if not (s.get("link") and s.get("post_id")) or s.get("yorum_denendi"):
+            return ""
+        s["yorum_denendi"] = True
+        yaz(s, self.durum())
+        try:
+            main.linkedin.yorum_yaz(s["post_id"], sirket.yorum_metni(s["link"]))
+            return "\nLink ilk yoruma eklendi."
+        except Exception as exc:
+            main.log(f"Link yorumu eklenemedi: {type(exc).__name__}")
+            return f"\nLink yorumu eklenemedi, ilk yoruma elle ekle: {s['link']}"
+
     def gecmise_ekle(self, s):
         if not any(x["post"] == s["post"] for x in sirket.gecmis_oku()):
             sirket.gecmise_ekle(s["post"], s.get("konu", ""))
@@ -116,19 +145,11 @@ KISISEL, SIRKET = Kisisel(), Sirket()
 
 
 def yaz(s, yol=None):
-    yol = yol or DURUM
-    yol.parent.mkdir(parents=True, exist_ok=True)
-    gecici = yol.with_suffix(".tmp")
-    with gecici.open("w", encoding="utf-8") as f:
-        json.dump(s, f, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
-    gecici.replace(yol)
+    main.json_yaz(yol or DURUM, s)
 
 
 def oku(yol=None):
-    yol = yol or DURUM
-    return json.loads(yol.read_text(encoding="utf-8")) if yol.exists() else {}
+    return main.json_oku(yol or DURUM)
 
 
 def _saate(gun, metin):
@@ -165,6 +186,9 @@ def adim(s, hat=KISISEL):
     asama = s["asama"]
     simdi = datetime.now(SAAT)
     if asama == "uretim":
+        if mesaj := hat.atla(s):
+            bitir(s, mesaj, hat)
+            return
         if gec_kaldi(s, simdi):
             bitir(s, "Paylaşım saati kaçırıldı, bu post atlandı.", hat)
             return
@@ -199,8 +223,9 @@ def adim(s, hat=KISISEL):
         yaz(s, hat.durum())
     elif asama == "yayinlandi":
         hat.gecmise_ekle(s)  # Geçmişte yinelenen kayıt da engellenir.
+        ek = hat.yorum(s)
         link = f"\nhttps://www.linkedin.com/feed/update/{s['post_id']}/" if s.get("post_id") else ""
-        bitir(s, hat.paylasildi() + link, hat)
+        bitir(s, hat.paylasildi() + link + ek, hat)
     elif asama == "yayinlaniyor":
         bitir(s, "LinkedIn gönderiminin sonucu belirsiz. Çift paylaşımı önlemek için durduruldu. "
                  "LinkedIn'den kontrol edin.", hat)
@@ -214,15 +239,42 @@ def onizle_kaydet(s, hat):
     yaz(s, hat.durum())
 
 
-def dugmeleri_oku(s):
-    """Orkeflow önizlemesindeki 'Paylaşma' düğmesi. Planlı post bekliyorsa iptal eder."""
-    hedef, iptal = f"iptal:{s.get('paylasim')}", False
-    guncel = tg.guncellemeler(s.get("offset", 0))
+def telegram_oku(durumlar):
+    """Botun tek okuyucusu: güncellemeleri bir kez alır, yalnız sahibin sohbetini kabul eder,
+    'Paylaşma' düğmelerini müşteri içeriği hattına, mesajları ve not düğmelerini not hattına verir."""
+    t = oku(TG_DURUM)
+    ilk = "offset" not in t
+    if ilk:
+        t["offset"] = oku(SIRKET_DURUM).get("offset", 0)  # eski sürümde okuma noktası buradaydı
+    guncel = tg.guncellemeler(t["offset"])
+    if not guncel:
+        return
+    t["offset"] = guncel[-1]["update_id"] + 1
+    yaz(t, TG_DURUM)  # En çok bir kez işlenir; bozuk bir mesaj sonsuza dek yeniden okunmaz.
+    iptaller, notlar = [], []
     for g in guncel:
-        s["offset"] = g["update_id"] + 1
-        q = g.get("callback_query") or {}
-        if str(q.get("message", {}).get("chat", {}).get("id")) != str(config.TG_CHAT_ID):
+        q = g.get("callback_query")
+        mesaj = (q or {}).get("message") or g.get("message") or {}
+        if str(mesaj.get("chat", {}).get("id")) != str(config.TG_CHAT_ID):
             continue
+        if q and q.get("data", "").startswith("iptal:"):
+            iptaller.append(g)
+        elif q or not ilk:  # ilk okumada eski sürümün hiç okumadığı bekleyen mesajlar not sayılmaz
+            notlar.append(g)
+    if iptaller and SIRKET in durumlar:
+        dugmeleri_oku(durumlar[SIRKET], iptaller)
+    elif iptaller:
+        for g in iptaller:
+            tg.dugme_cevapla(g["callback_query"]["id"], "Bu önizleme artık geçerli değil.")
+    if notlar:
+        not_post.isle(notlar)
+
+
+def dugmeleri_oku(s, guncel):
+    """Müşteri içeriği önizlemesindeki 'Paylaşma' düğmesi. Planlı post bekliyorsa iptal eder."""
+    hedef, iptal = f"iptal:{s.get('paylasim')}", False
+    for g in guncel:
+        q = g["callback_query"]
         if q.get("data") == hedef and s["asama"] == "planli":
             iptal, cevap = True, "İptal edildi."
         elif q.get("data") == hedef and s.get("post_id"):
@@ -233,24 +285,10 @@ def dugmeleri_oku(s):
     if iptal:
         sirket.gecmise_ekle(s["post"], s.get("konu", ""), paylasildi=False)
         bitir(s, "İptal edildi, bugün paylaşım yok.", SIRKET)
-    elif guncel:
-        yaz(s, SIRKET_DURUM)
 
 
 def ilerlet(hat, s):
     """Hattı bir adım ilerletir, güncel durumu döner."""
-    if hat is SIRKET and SIRKET.izinli():
-        try:
-            dugmeleri_oku(s)
-            UYARILAN.discard("dugme")
-        except Exception as exc:
-            if "dugme" not in UYARILAN:
-                UYARILAN.add("dugme")
-                main.log(f"Telegram düğmeleri okunamadı: {type(exc).__name__}")
-                try:
-                    tg.bilgi(SIRKET.etiket + "Telegram düğmeleri okunamıyor. 'Paylaşma' düğmesi düzelene kadar çalışmaz.")
-                except Exception:
-                    pass
     simdi = datetime.now(SAAT)
     if s["asama"] == "bitti":
         if simdi < datetime.fromisoformat(s["sonraki"]):
@@ -265,7 +303,31 @@ def ilerlet(hat, s):
 
 
 def tur(hatlar, durumlar, bildirildi, bekle):
-    """Her hattı sırayla ilerletir; bir hattın hatası ötekini durdurmaz."""
+    """Önce Telegram'ı okur, sonra not hattını ve her hattı sırayla ilerletir; bir hattın hatası ötekini durdurmaz."""
+    try:
+        telegram_oku(durumlar)
+        UYARILAN.discard("dugme")
+    except Exception as exc:
+        if "dugme" not in UYARILAN:
+            UYARILAN.add("dugme")
+            main.log(f"Telegram okunamadı: {type(exc).__name__}")
+            try:
+                tg.bilgi("Telegram mesajları okunamıyor. 'Paylaşma' düğmesi ve not taslakları düzelene kadar çalışmaz.")
+            except Exception:
+                pass
+    if time.monotonic() >= bekle.get("not", 0):
+        try:
+            not_post.ilerlet()
+            bildirildi.discard("not")
+        except Exception as exc:
+            main.log(f"Kişisel not: İş hatası: {type(exc).__name__}")
+            bekle["not"] = time.monotonic() + 60
+            if "not" not in bildirildi:
+                try:
+                    tg.bilgi("Kişisel not postunda hata oluştu. Bağlantı ve hesap yetkileri kontrol edilmeli.")
+                except Exception:
+                    pass
+                bildirildi.add("not")
     for hat in hatlar:
         if time.monotonic() < bekle.get(hat, 0):
             continue

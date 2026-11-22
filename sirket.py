@@ -1,7 +1,7 @@
 """Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
 
 Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; Cuma iki haftada bir WhatsApp
-Sipariş Asistanı, arada otomasyon ya da ipucu.
+Sipariş Asistanı, arada otomasyon ya da ipucu. Link postta değil, paylaşımdan sonra ilk yorumda.
 (Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
 Kullanım:
@@ -124,15 +124,20 @@ def onceki_postlar(adet: int = 4) -> str:
     return "\n\n---\n\n".join(f"[{k['tarih'][:10]}]\n{k['post']}" for k in gecmis_oku()[-adet:]) or "(yok)"
 
 
-def kalite_kontrol(post: str, gorsel: bytes, link: str = LINK) -> list[str]:
+def yorum_metni(link: str) -> str:
+    """Link postta değil ilk yorumda durur; LinkedIn linkli postu daha az kişiye gösteriyor."""
+    return f"Yazının tamamı: {link}" if "/blog/" in link else f"Ayrıntılar: {link}"
+
+
+def kalite_kontrol(post: str, gorsel: bytes) -> list[str]:
     """Müşteri içeriğinin biçim ve içerik yasakları denetimi. Boş liste: paylaşılabilir."""
     if not post.strip():
         return ["Post boş."]
     hatalar = []
     if len(post) > SINIR:
         hatalar.append(f"Post {len(post)} karakter, sınır {SINIR}.")
-    if post.count(link) != 1 or len(re.findall(r"https?://", post)) != 1:
-        hatalar.append(f"Postta yalnız {link} linki, tam bir kez geçmeli.")
+    if re.search(r"https?://|www\.|orkeflow\.com", post, re.I):
+        hatalar.append("Postta link var; link ilk yoruma gider.")
     for kural, ad in YASAKLAR:
         if m := kural.search(post):
             hatalar.append(f"Postta {ad} var: '{m.group(0)}'.")
@@ -162,16 +167,16 @@ def uret(tur: str):
         tur = "ipucu"  # akış bu arada boşaldıysa müşteri içeriğine düş
     if konu:
         main.log(f"Blog tanıtımı yazılıyor: {konu['baslik']}")
-        istek = config.prompt("blog_tanitim", BASLIK=konu["baslik"], OZET=konu["aci"], LINK=konu["link"],
+        istek = config.prompt("blog_tanitim", BASLIK=konu["baslik"], OZET=konu["aci"],
                               BILGI=bilgi, ONCEKI=onceki_postlar())
     else:
         konu = konu_sec(tur)
         main.log(f"Müşteri içeriği yazılıyor ({tur}): {konu['baslik']}")
         istek = config.prompt("sirket_post", TUR=tur, KONU=f"{konu['baslik']}: {konu['aci']}", BILGI=bilgi,
-                              ONCEKI=onceki_postlar(), LINK=LINK)
+                              ONCEKI=onceki_postlar())
     link = konu.get("link", LINK)
     post = main.sohbet(config.MODEL_YAZAR, istek)
-    post = main.sinira_indir(post, bilgi, SINIR, f" Sondaki {link} linkini aynen koru.")
+    post = main.sinira_indir(post, bilgi, SINIR, " Postta link olmasın.")
     gorsel = blog_kapagi(link) if konu["id"].startswith("blog:") else None
     if gorsel:
         main.log("Blog yazısının kapağı kullanılıyor")
@@ -193,7 +198,7 @@ def hazirla(tur: str):
     """Üretir ve denetler; kalırsa bir kez baştan üretir. (klasor, konu, post, gorsel, hatalar) döner."""
     for deneme in range(2):
         klasor, konu, post, gorsel = uret(tur)
-        hatalar = kalite_kontrol(post, gorsel, konu.get("link", LINK))
+        hatalar = kalite_kontrol(post, gorsel)
         if not hatalar:
             return klasor, konu, post, gorsel, []
         main.log(f"Müşteri içeriği kalite kontrolünden geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))

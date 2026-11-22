@@ -12,8 +12,8 @@ Konu:
 
 Kurallar (hepsi zorunlu):
 - Toplam en çok 850 karakter (boşluk, emoji ve hashtag dahil). Bu sınır kesindir.
-- Yapı: okurun kendini tanıyacağı tek satırlık açılış (soru ya da tanıdık bir sahne), boş satır, 2-3 kısa paragraf ya da en çok 3 madde (maddeler ✔ ile başlar), boş satır, tek cümlelik davet ve aynı satırın sonunda {{LINK}}, boş satır, en sonda en çok 3 hashtag.
-- {{LINK}} postta tam bir kez geçer, başka link olmaz.
+- Yapı: okurun kendini tanıyacağı tek satırlık açılış (soru ya da tanıdık bir sahne), boş satır, 2-3 kısa paragraf ya da en çok 3 madde (maddeler ✔ ile başlar), boş satır, tek cümlelik davet (linkin ilk yorumda olduğunu söyler, örneğin "Linki ilk yoruma bıraktım."), boş satır, en sonda en çok 3 hashtag.
+- Postta hiç link ya da site adresi olmaz (orkeflow.com dahil). Link paylaşımdan sonra ilk yoruma eklenir.
 - Yalnız aşağıdaki bilgi notundaki gerçeklere dayan. Notta olmayan özellik, rakam, müşteri ya da sonuç yazma.
 - Kimin ne yaptığını karıştırma. Sipariş Asistanı postunda okur toptancıdır: siparişi bayi yazar ve "Onayla" düğmesiyle bayi onaylar; toptancı siparişi bildirimle ve panelden görür, gerekirse personeli kontrol eder.
 - Somut yaz: tek bir tanıdık sahne kur (kim, hangi saat, hangi mesaj). "Karışıklık kalmaz", "kolayca", "verimlilik" gibi boş vaatler yerine okurun gününde tam olarak neyin değiştiğini söyle.
