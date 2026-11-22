@@ -38,7 +38,7 @@ class Temel(unittest.TestCase):
                         patch.object(w.tg, "dugme_cevapla"),
                         patch.object(w.config, "TG_CHAT_ID", "111"),
                         patch.object(w.config, "SIRKET_MOD", "acik"),
-                        patch.object(w, "UYARILAN", set()),
+                        patch.object(w, "UYARILAN", set()), patch.object(w, "OKUMA_HATASI", 0),
                         patch.object(w, "TG_DURUM", self.root / "telegram.json"),
                         patch.object(w.not_post, "DURUM", self.root / "not.json"),
                         patch.object(w.not_post, "GECMIS", self.root / "not_gecmis.json")]
@@ -330,20 +330,33 @@ class SirketHattiTest(Temel):
         self.assertEqual(s["paylasim"], "2026-11-17T08:50:00+03:00")
         self.assertIn("08:50", w.tg.onizleme.call_args.args[2])
 
-    def test_dugme_okunamazsa_dugmesiz_onizleme_ve_uyari(self):
-        self.saat(an(17, 5, 5))
-        w.tg.guncellemeler.side_effect = RuntimeError("409")
-        durumlar = {w.SIRKET: self.durum("uretim", SIRKET_SAATI)}
-        with self.uretim(), patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"):
+    def test_kisa_kopuklukta_uyari_yok_uzun_kesintide_uyari_ve_duzeldi(self):
+        w.tg.guncellemeler.side_effect = RuntimeError("ConnectionError")
+        durumlar = {w.SIRKET: {"asama": "bitti", "sonraki": "2099-01-07T05:00:00+03:00"}}
+        for _ in range(w.OKUMA_ESIGI - 1):
             w.tur([w.SIRKET], durumlar, set(), {})
+        w.tg.bilgi.assert_not_called()
+        w.tg.guncellemeler.side_effect = None
+        w.tur([w.SIRKET], durumlar, set(), {})  # kısa kopukluk: ne uyarı ne "düzeldi"
+        w.tg.bilgi.assert_not_called()
+        w.tg.guncellemeler.side_effect = RuntimeError("ConnectionError")
+        for _ in range(w.OKUMA_ESIGI + 2):
             w.tur([w.SIRKET], durumlar, set(), {})
-        self.assertNotIn("dugme", w.tg.onizleme.call_args.kwargs)
-        self.assertIn("çalışmıyor", w.tg.onizleme.call_args.args[2])
-        uyarilar = [c for c in w.tg.bilgi.call_args_list if "düğme" in c.args[0]]
-        self.assertEqual(len(uyarilar), 1)
+        self.assertEqual(w.tg.bilgi.call_count, 1)
+        self.assertIn("okunamıyor", w.tg.bilgi.call_args.args[0])
+        self.assertIn("dugme", w.UYARILAN)
         w.tg.guncellemeler.side_effect = None
         w.tur([w.SIRKET], durumlar, set(), {})
+        self.assertIn("düzeldi", w.tg.bilgi.call_args.args[0])
         self.assertNotIn("dugme", w.UYARILAN)
+
+    def test_uyari_varken_onizleme_dugmesiz(self):
+        self.saat(an(17, 5, 5))
+        w.UYARILAN.add("dugme")
+        with self.uretim(), patch.object(w.sirket, "gun_turu", return_value="siparis_asistani"):
+            w.adim(self.durum("uretim", SIRKET_SAATI), w.SIRKET)
+        self.assertNotIn("dugme", w.tg.onizleme.call_args.kwargs)
+        self.assertIn("çalışmıyor", w.tg.onizleme.call_args.args[2])
 
     def test_iptal_ve_deneme_modu_konuyu_kullanilmis_sayar(self):
         s = dict(self.durum("planli", SIRKET_SAATI), konu="k1", onizlendi=True)

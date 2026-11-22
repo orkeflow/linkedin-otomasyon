@@ -28,6 +28,8 @@ ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
 IPTAL_PENCERESI = 30  # dakika; müşteri içeriği önizlemesi paylaşımdan en az bu kadar önce gider
 UYARILAN = set()
+OKUMA_ESIGI = 4  # art arda bu kadar okuma (~1 dk) kalırsa uyarılır; tek bir bağlantı kopukluğu uyarı göndermez
+OKUMA_HATASI = 0
 
 
 class Kisisel:
@@ -304,15 +306,27 @@ def ilerlet(hat, s):
 
 def tur(hatlar, durumlar, bildirildi, bekle):
     """Önce Telegram'ı okur, sonra not hattını ve her hattı sırayla ilerletir; bir hattın hatası ötekini durdurmaz."""
+    global OKUMA_HATASI
     try:
         telegram_oku(durumlar)
-        UYARILAN.discard("dugme")
-    except Exception as exc:
-        if "dugme" not in UYARILAN:
-            UYARILAN.add("dugme")
-            main.log(f"Telegram okunamadı: {type(exc).__name__}")
+        OKUMA_HATASI = 0
+        if "dugme" in UYARILAN:
+            UYARILAN.discard("dugme")
+            main.log("Telegram okuması düzeldi")
             try:
-                tg.bilgi("Telegram mesajları okunamıyor. 'Paylaşma' düğmesi ve not taslakları düzelene kadar çalışmaz.")
+                tg.bilgi("Telegram okuması düzeldi. 'Paylaşma' düğmesi ve not taslakları yine çalışıyor.")
+            except Exception:
+                pass
+    except Exception as exc:
+        OKUMA_HATASI += 1
+        if OKUMA_HATASI == 1:
+            main.log(f"Telegram okunamadı: {type(exc).__name__}")
+        if OKUMA_HATASI >= OKUMA_ESIGI and "dugme" not in UYARILAN:
+            UYARILAN.add("dugme")
+            main.log(f"Telegram {OKUMA_HATASI} kez üst üste okunamadı, uyarıldı")
+            try:
+                tg.bilgi("Telegram mesajları bir dakikadır okunamıyor. 'Paylaşma' düğmesi ve not taslakları "
+                         "düzelene kadar çalışmaz. Düzelince haber vereceğim.")
             except Exception:
                 pass
     if time.monotonic() >= bekle.get("not", 0):
