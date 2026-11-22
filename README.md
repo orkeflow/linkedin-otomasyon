@@ -32,8 +32,8 @@ Pazartesi, Çarşamba, Cuma. Salı ve Perşembe paylaşım yok (kullanıcı kara
 **AI hattı**: Pazartesi "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi (okur KOBİ sahibi).
 (Tek haber biçimi, `--tek`, kodda duruyor
 ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
-**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): Cuma iki haftada bir
-WhatsApp Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon ya da ipucu; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
+**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
+WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
 yazı varsa onun tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
 `prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
 ağzından. Konular `prompts/sirket_konular.json` içinden en uzun süredir kullanılmayan seçilir; tek

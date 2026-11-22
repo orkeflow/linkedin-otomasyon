@@ -325,6 +325,29 @@ def json_oku(yol) -> dict:
     return json.loads(yol.read_text(encoding="utf-8")) if yol.exists() else {}
 
 
+SAKLAMA_GUN = 30  # üretim klasörleri (görsel, metin) bu kadar gün saklanır
+KAYIT_SATIR = 3000  # kayit.log en çok bu kadar satır tutar
+
+
+def eskileri_sil(bugun: date | None = None) -> int:
+    """Sunucu diski dolmasın: SAKLAMA_GUN'den eski üretim klasörlerini siler, kayıt dosyasını kısaltır.
+    Paylaşım geçmişleri (paylasilanlar.json) ve durum dosyaları korunur. Silinen klasör sayısını döner."""
+    import shutil
+    sinir = ((bugun or date.today()) - timedelta(days=SAKLAMA_GUN)).isoformat()
+    silinen = 0
+    for kok in (config.CIKTI, config.CIKTI / "sirket"):
+        for k in kok.glob("20??-??-??_*"):
+            if k.is_dir() and k.name[:10] < sinir:
+                shutil.rmtree(k, ignore_errors=True)
+                silinen += 1
+    kayit = config.CIKTI / "kayit.log"
+    if kayit.exists():
+        satirlar = kayit.read_text(encoding="utf-8").splitlines(keepends=True)
+        if len(satirlar) > KAYIT_SATIR:
+            kayit.write_text("".join(satirlar[-KAYIT_SATIR:]), encoding="utf-8")
+    return silinen
+
+
 def kaydet(klasor, ad: str, icerik) -> None:
     klasor.mkdir(parents=True, exist_ok=True)
     yol = klasor / ad

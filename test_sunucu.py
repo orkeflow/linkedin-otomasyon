@@ -39,7 +39,8 @@ class Temel(unittest.TestCase):
                         patch.object(w.config, "TG_CHAT_ID", "111"),
                         patch.object(w.config, "SIRKET_MOD", "acik"),
                         patch.object(w, "UYARILAN", set()), patch.object(w, "OKUMA_HATASI", 0),
-                        patch.object(w, "TG_DURUM", self.root / "telegram.json")]
+                        patch.object(w, "TG_DURUM", self.root / "telegram.json"),
+                        patch.object(w.main, "eskileri_sil")]
         for p in self.patches:
             p.start()
         self.addCleanup(self.tmp.cleanup)
@@ -396,6 +397,23 @@ class SirketHattiTest(Temel):
         for mod in ("onizleme", "acik"):
             with patch.object(w.config, "SIRKET_MOD", mod):
                 self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
+
+
+class TemizlikTest(unittest.TestCase):
+    def test_eski_ciktilar_silinir_gecmis_korunur(self):
+        from datetime import date
+        with tempfile.TemporaryDirectory() as tmp, patch.object(w.main.config, "CIKTI", Path(tmp)):
+            kok = Path(tmp)
+            for yol in ("2026-10-01_0500", "2026-11-20_0500", "sirket/2026-10-01_0500", "sirket/2026-11-21_0500"):
+                (kok / yol).mkdir(parents=True)
+                (kok / yol / "gorsel.png").write_bytes(b"x")
+            (kok / "paylasilanlar.json").write_text("[]", encoding="utf-8")
+            (kok / "kayit.log").write_text("satir\n" * (w.main.KAYIT_SATIR + 50), encoding="utf-8")
+            self.assertEqual(w.main.eskileri_sil(date(2026, 11, 22)), 2)
+            kalan = sorted(str(p.relative_to(kok)).replace("\\", "/") for p in kok.rglob("20*") if p.is_dir())
+            self.assertEqual(kalan, ["2026-11-20_0500", "sirket/2026-11-21_0500"])
+            self.assertTrue((kok / "paylasilanlar.json").exists())
+            self.assertEqual(len((kok / "kayit.log").read_text(encoding="utf-8").splitlines()), w.main.KAYIT_SATIR)
 
 
 class KaliteTest(unittest.TestCase):

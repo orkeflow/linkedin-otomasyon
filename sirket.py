@@ -1,7 +1,7 @@
 """Kişisel profilde müşteri içeriği: konu > post > görsel > kalite kontrolü. Paylaşımı sunucu.py yapar.
 
-Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; Cuma iki haftada bir WhatsApp
-Sipariş Asistanı, arada otomasyon ya da ipucu. Link postta değil, paylaşımdan sonra ilk yorumda.
+Çarşamba yeni blog yazısının tanıtımı, yoksa sırayla otomasyon ya da ipucu; her Cuma WhatsApp
+Sipariş Asistanı. Link postta değil, paylaşımdan sonra ilk yorumda.
 (Dosya adı ilk tasarımdaki şirket sayfasından kalma; paylaşım kişisel profile yapılır.)
 
 Kullanım:
@@ -22,8 +22,7 @@ from PIL import Image
 import config
 import main
 
-DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba yeni blog yoksa ve Sipariş Asistanı olmayan Cumalar, sırayla
-SIPARIS_CUMASI = date(2026, 11, 27)  # bundan itibaren iki haftada bir Cuma
+DONUSUMLU = ("otomasyon", "ipucu")  # Çarşamba yeni blog yoksa, sırayla
 BLOG_GUN = 14  # bundan eski blog yazısı tanıtılmaz
 SINIR = 900
 LINK = "https://orkeflow.com"
@@ -110,11 +109,10 @@ def blog_kapagi(link: str) -> bytes | None:
 
 
 def gun_turu(gun: date) -> str:
-    """Cuma iki haftada bir Sipariş Asistanı (27 Kasım 2026'dan başlayarak), arada otomasyon/ipucu;
-    Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
-    if gun.weekday() == 4 and (gun - SIPARIS_CUMASI).days // 7 % 2 == 0:
+    """Her Cuma Sipariş Asistanı; Çarşamba yeni blog varsa blog, yoksa otomasyon/ipucu sırayla."""
+    if gun.weekday() == 4:
         return "siparis_asistani"
-    if gun.weekday() != 4 and yeni_blog():
+    if yeni_blog():
         return "blog"
     son, konular = son_kullanim(), konulari_oku()
     return min(DONUSUMLU, key=lambda tur: max((son.get(k["id"], "") for k in konular[tur]), default=""))

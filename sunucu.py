@@ -161,6 +161,10 @@ def bitir(s, mesaj, hat=KISISEL):
     s["asama"] = "bitti"
     yaz(s, hat.durum())
     main.log(hat.etiket + mesaj)
+    try:
+        main.eskileri_sil()  # her post sonrası; disk dolmasın
+    except Exception as exc:
+        main.log(f"Eski çıktılar silinemedi: {type(exc).__name__}")
     tg.bilgi(hat.etiket + mesaj)
 
 
