@@ -54,7 +54,9 @@ Pazartesi 05:00'te bu haftanın AI haberlerini web'de arar,
 işletme sahibine en yakın 3 gelişmeyi anlatan postu ve Orkeflow renklerinde (kırık beyaz, grafit,
 turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
 numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
-gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com") basılır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
+gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com") basılır. Her post (müşteri içeriği dahil) yazıldıktan sonra humanizer
+becerisinin Türkçe kurallarıyla (`prompts/insan_kurallari.md`, `prompts/6_insanlastir.md`) elden geçer:
+yapay zeka kalıpları ayıklanır, bilgi ve biçim korunur; olmazsa post aynen kalır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
 sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
 yine kalırsa paylaşılmaz. Geçen post 08:30'da onaysız paylaşılır. Telegram yalnız bilgi verir:
 05:00'te önizleme, paylaşınca link.

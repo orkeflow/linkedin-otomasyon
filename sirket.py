@@ -191,7 +191,7 @@ def uret(tur: str):
                               ONCEKI=onceki_postlar())
     link = konu.get("link", LINK)
     post = main.sohbet(config.MODEL_YAZAR, istek)
-    post = main.sinira_indir(post, bilgi, SINIR, " Postta link olmasın.")
+    post = main.sinira_indir(main.insanlastir(post, SINIR), bilgi, SINIR, " Postta link olmasın.")
     gorsel = blog_kapagi(link) if konu["id"].startswith("blog:") else None
     if gorsel:
         main.log("Blog yazısının kapağı kullanılıyor")

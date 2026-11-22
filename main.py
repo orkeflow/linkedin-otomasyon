@@ -128,6 +128,25 @@ def son_haftaya_suz(metin: str, baslangic: date) -> str:
     return "\n\n".join(kalan)
 
 
+def insanlastir(post: str, sinir: int = SINIR) -> str:
+    """Humanizer kurallarıyla (prompts/insan_kurallari.md) yapay zeka kalıplarını ayıklar, söyleneni
+    değiştirmez. Olmazsa post aynen kalır; paylaşım bu adım yüzünden durmaz."""
+    try:
+        cevap = sohbet(config.MODEL_YAZAR, config.prompt(
+            "insanlastir", KURALLAR=config.prompt("insan_kurallari"), POST=post, SINIR=str(sinir)))
+    except Exception as exc:
+        log(f"Post elden geçirilemedi: {type(exc).__name__}")
+        return post
+    kaliplar = re.search(r"<kaliplar>(.*?)</kaliplar>", cevap, re.S)
+    son = re.search(r"<son_post>(.*?)</son_post>", cevap, re.S)
+    if not (son and son.group(1).strip()):
+        log("Post elden geçirilemedi: cevap biçimi bozuk")
+        return post
+    satirlar = [s.strip() for s in (kaliplar.group(1) if kaliplar else "?").splitlines() if s.strip()]
+    log("Elden geçirildi; bulunan kalıplar: " + " | ".join(satirlar))
+    return son.group(1).strip()
+
+
 def sinira_indir(post: str, haberler: str, sinir: int = SINIR, ek: str = "") -> str:
     """Post sınırı aşarsa en çok iki kez kısalttırır."""
     for _ in range(2):
@@ -416,7 +435,8 @@ def uret(tur: str = "liste"):
     post = sohbet(config.MODEL_YAZAR, config.prompt(
         "tek_haber" if tek else "post_yazari", TARIH=date.today().isoformat(), HABERLER=haberler,
         ONCEKI=onceki_postlar()))
-    post = sinira_indir(post, haberler, TEK_SINIR if tek else SINIR)
+    sinir = TEK_SINIR if tek else SINIR
+    post = sinira_indir(insanlastir(post, sinir), haberler, sinir)
 
     log("Görsel talimatı yazılıyor")
     gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt("tek_haber_gorsel", POST=post) if tek else

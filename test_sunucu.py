@@ -466,7 +466,8 @@ class KaliteTest(unittest.TestCase):
                 patch.object(w.main, "kaydet") as kaydet, patch.object(w.main, "log"):
             w.main.uret("tek")
         self.assertIn("TEK AI gelişmesini", istekler[0])
-        self.assertIn("Haftanın Öne Çıkan AI Gelişmesi", istekler[1])
+        self.assertIn("LinkedIn postu yapay zeka ile yazıldı", istekler[1])  # humanizer adımı
+        self.assertIn("Haftanın Öne Çıkan AI Gelişmesi", istekler[2])
         self.assertIn(("tur.txt", "tek"), [c.args[1:] for c in kaydet.call_args_list])
 
     def test_arastirma_ai_araclarini_ister_otomasyonu_dislar(self):

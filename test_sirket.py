@@ -89,7 +89,8 @@ class SirketTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for p in (patch.object(sirket, "GECMIS", self.root / "sirket.json"),
-                  patch.object(sirket.main, "GECMIS", self.root / "kisisel.json")):
+                  patch.object(sirket.main, "GECMIS", self.root / "kisisel.json"),
+                  patch.object(sirket.main, "insanlastir", side_effect=lambda post, *_: post)):  # ayrı sınanır
             p.start()
             self.addCleanup(p.stop)
 
@@ -309,6 +310,31 @@ class SirketTest(unittest.TestCase):
             *_, hatalar = sirket.hazirla("ipucu")
         self.assertEqual(uret.call_count, 2)
         self.assertEqual(hatalar, ["Post boş."])
+
+
+class InsanlastirTest(unittest.TestCase):
+    def test_humanizer_kurallariyla_elden_gecirir(self):
+        cevap = "<kaliplar>2: \"İşte bu.\"</kaliplar>\n<kalanlar>yok</kalanlar>\n<son_post>\nElden geçmiş post.\n</son_post>"
+        with patch.object(sirket.main, "sohbet", return_value=cevap) as sohbet, patch.object(sirket.main, "log") as log:
+            self.assertEqual(sirket.main.insanlastir(POST, 900), "Elden geçmiş post.")
+        self.assertIn('2: "İşte bu."', log.call_args.args[0])
+        istek = sohbet.call_args.args[1]
+        for parca in ("X değil, Y", "Uzun tire", "Biçimi koru", "900 karakteri", POST):
+            self.assertIn(parca, istek)
+        self.assertNotIn("{{", istek)
+
+    def test_hata_ya_da_bos_cevapta_post_aynen_kalir(self):
+        with patch.object(sirket.main, "sohbet", side_effect=RuntimeError("503")), patch.object(sirket.main, "log"):
+            self.assertEqual(sirket.main.insanlastir(POST), POST)
+        for bozuk in ("", "Elden geçmiş post.", "<son_post> </son_post>"):
+            with patch.object(sirket.main, "sohbet", return_value=bozuk), patch.object(sirket.main, "log"):
+                self.assertEqual(sirket.main.insanlastir(POST), POST)
+
+    def test_musteri_postu_paylasimdan_once_elden_gecer(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sirket.config, "CIKTI", Path(tmp)),                 patch.object(sirket, "GECMIS", Path(tmp) / "g.json"),                 patch.object(sirket.main, "sohbet", return_value=POST),                 patch.object(sirket.main, "insanlastir", return_value="insan") as ins,                 patch.object(sirket.main, "gorsel_ciz", return_value=png()), patch.object(sirket.main, "log"):
+            _, _, post, _ = sirket.uret("ipucu")
+        ins.assert_called_once_with(POST, sirket.SINIR)
+        self.assertEqual(post, "insan")
 
 
 class TelegramTest(unittest.TestCase):
