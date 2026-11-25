@@ -196,6 +196,25 @@ def insanlastir(post: str, sinir: int = SINIR) -> str:
     return son.group(1).strip()
 
 
+# Model ara sıra "ğ"yi düz "g" yazıyor (olacagını, hazırladıgı). Yalnız küçük harfli kelimelerde,
+# ğ'nin zorunlu olduğu ekler ve sık kökler düzeltilir; büyük harfli marka adlarına dokunulmaz.
+GSIZ_EK = re.compile(r"(?<=\w{2})(aca|ece|[dt][ıiuü])g(?=[aeıioöuü])")
+GSIZ_KOK = {"degil": "değil", "dogru": "doğru", "sagl": "sağl", "bagl": "bağl", "yogun": "yoğun", "egitim": "eğitim"}
+
+
+def turkce_duzelt(metin: str) -> str:
+    def kelime(m):
+        k = m.group(0)
+        if k != k.lower():
+            return k
+        for eski, yeni in GSIZ_KOK.items():
+            if k.startswith(eski):
+                k = yeni + k[len(eski):]
+                break
+        return GSIZ_EK.sub(r"\1ğ", k)
+    return re.sub(r"\w+", kelime, metin)
+
+
 def sinira_indir(post: str, haberler: str, sinir: int = SINIR, ek: str = "") -> str:
     """Post sınırı aşarsa en çok iki kez kısalttırır."""
     for _ in range(2):
@@ -494,6 +513,9 @@ def uret(tur: str = "liste"):
         ONCEKI=onceki_postlar()))
     sinir = TEK_SINIR if tek else SINIR
     post = sinira_indir(insanlastir(post, sinir), haberler, sinir)
+    if (duzgun := turkce_duzelt(post)) != post:
+        log("Düşen ğ harfleri düzeltildi")
+        post = duzgun
 
     log("Görsel talimatı yazılıyor")
     gorsel_prompt = sohbet(config.MODEL_KUCUK, config.prompt("tek_haber_gorsel", POST=post) if tek else

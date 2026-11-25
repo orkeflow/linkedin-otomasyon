@@ -519,6 +519,22 @@ class SaatVeSkorTest(unittest.TestCase):
         skor.assert_not_called()
         self.assertEqual((hatalar, sonuc), (["Post boş."], None))
 
+    def test_dusen_g_harfi_duzelir(self):
+        duz = w.main.turkce_duzelt
+        self.assertEqual(duz("Siz en çok hangisinin işinize yarayacagını, olacagını düşünüyorsunuz?"),
+                         "Siz en çok hangisinin işinize yarayacağını, olacağını düşünüyorsunuz?")
+        self.assertEqual(duz("AI'in hazırladıgı belge, işin oldugu yer, geleceginiz, tuttugu kayıt."),
+                         "AI'in hazırladığı belge, işin olduğu yer, geleceğiniz, tuttuğu kayıt.")
+        self.assertEqual(duz("Bu dogru degil, veriyi saglar ve yogun ekibe egitim verir."),
+                         "Bu doğru değil, veriyi sağlar ve yoğun ekibe eğitim verir.")
+        for ayni in ("Google, Digital, Portugal, Antigravity ve Copilot.", "agent program bilgi digital",
+                     "olacağını hazırladığı değil", "Vertigo çıktı."):
+            self.assertEqual(duz(ayni), ayni)
+
+    def test_yazim_talimatlari_turkce_harfi_korur(self):
+        for ad in ("post_yazari", "insanlastir"):
+            self.assertIn("ç, ğ, ı, İ, ö, ş, ü", w.main.config.prompt(ad))
+
     def test_skor_talimati_post_ve_haberi_icerir(self):
         metin = w.main.config.prompt("kalite_skoru", POST="POSTMETNI", HABERLER="HABERMETNI")
         self.assertIn("POSTMETNI", metin)

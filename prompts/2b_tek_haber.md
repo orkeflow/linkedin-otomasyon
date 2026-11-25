@@ -11,7 +11,7 @@ Kurallar (hepsi zorunlu):
 - Yapı: haberi tek satırda söyleyen giriş, boş satır, "Ne oldu?" ve altında 2-3 kısa cümle, boş satır, "Neden önemli?" ve altında Türkiye'de çalışan biri için ne anlama geldiğini anlatan 2-3 kısa cümle, boş satır, okurun deneyebileceği ya da dikkat etmesi gereken tek şey (1 cümle), boş satır, okura soru soran 1 kapanış cümlesi, en sonda en çok 3 hashtag.
 - Numaralı madde ve 1️⃣ gibi emoji rakam kullanma.
 - Özette olmayan bilgi, rakam, tarih ya da şirket ekleme.
-- "YZ" yazma, her zaman "AI" yaz. Uzun tire (—) kullanma. Şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz.
+- "YZ" yazma, her zaman "AI" yaz. Uzun tire (—) kullanma. Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru yaz; yalnız şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz.
 - Orta düzey, günlük Türkçe kullan. Jargonu ya hiç kullanma ya da yarım cümleyle aç. "Heyecan verici", "devrim niteliğinde", "oyunun kurallarını değiştiriyor" gibi kalıpları kullanma.
 - Çıktı yalnız paylaşılacak post metnidir. Başlık, açıklama, tırnak, karakter sayısı yazma.
 

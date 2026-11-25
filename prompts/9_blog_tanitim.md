@@ -13,7 +13,7 @@ Kurallar (hepsi zorunlu):
 - Yalnız başlık, özet ve aşağıdaki bilgi notundaki gerçeklere dayan. Yazıda olduğunu bilmediğin rakam, sonuç ya da müşteri hikayesi ekleme.
 - "fiyat", "ücret", "indirim", "kampanya", "yüzde" kelimelerini hiçbir anlamda kullanma. "Müşterimiz" deme.
 - Teknik terim ve araç adı kullanma (API, entegrasyon, veritabanı, sunucu, yapay zeka model adları ve benzerleri).
-- "YZ" yazma; gerekirse "yapay zeka" yaz. Uzun tire (—) kullanma. Şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz.
+- "YZ" yazma; gerekirse "yapay zeka" yaz. Uzun tire (—) kullanma. Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru yaz; yalnız şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz.
 - Kısa cümle, günlük Türkçe, okura "siz" diye hitap et. "Devrim", "oyunun kurallarını değiştiriyor", "heyecan verici" gibi kalıplar kullanma.
 - Son postlardaki açılış cümlesini tekrar etme.
 - Çıktı yalnız paylaşılacak post metnidir. Başlık, açıklama, tırnak, karakter sayısı yazma.

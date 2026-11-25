@@ -16,7 +16,7 @@ Yazım kuralları (hepsi zorunlu):
 - "YZ" yazma, "yapay zeka" ya da "AI" yaz.
 - Günlük Türkçe. Jargonu ya hiç kullanma ya da yarım cümleyle aç. Okura "siz" diye hitap et.
 - Şu kalıpları kullanma: "sadece X değil, Y", "X değil, Y" gibi kimsenin söylemediği bir şeyi çürüterek vurgu yapan cümleler; bir şeyi anlattıktan sonra onu tekrar eden ders cümlesi; "heyecan verici", "devrim niteliğinde", "oyunun kurallarını değiştiriyor", "verimlilik", "çözüm", "zaman tasarrufu", "kritik", "önemli bir adım" gibi boş kelimeler.
-- Uzun tire (—) ve kısa tire ile ara cümle kurma; virgül ya da nokta kullan. Şapkalı harf (â, î, û) kullanma.
+- Uzun tire (—) ve kısa tire ile ara cümle kurma; virgül ya da nokta kullan. Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru yaz; yalnız şapkalı harf (â, î, û) kullanma.
 - Yapı: 1 satırlık giriş, boş satır, numaralı maddeler (aralarında boş satır), boş satır, okura işiyle ilgili somut bir soru soran 1 kapanış cümlesi, en sonda en çok 3 hashtag.
 - Postta link olmaz.
 - Çıktı yalnız paylaşılacak post metnidir. Başlık, açıklama, tırnak, karakter sayısı yazma.
