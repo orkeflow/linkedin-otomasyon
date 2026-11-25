@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import requests
 from openai import OpenAI
 from PIL import Image, ImageDraw
+from pydantic import BaseModel, Field
 
 import config
 import linkedin
@@ -45,14 +46,62 @@ def sohbet(model: str, kullanici: str) -> str:
 HEDEF_HABER = 6  # yazar bunların arasından 5'ini seçer
 
 
-def perplexity_ara(istek: str) -> str:
+def perplexity_ara(istek: str, yakinlik: str = "week") -> str:
     r = requests.post("https://api.perplexity.ai/v1/responses", timeout=300,
                       headers={"Authorization": f"Bearer {config.PERPLEXITY_API_KEY}"},
                       json={"effort": config.PERPLEXITY_EFFORT, "input": istek,
-                            "tools": [{"type": "web_search", "filters": {"search_recency_filter": "week"}}]})
+                            "tools": [{"type": "web_search", "filters": {"search_recency_filter": yakinlik}}]})
     r.raise_for_status()
     return "\n".join(c["text"] for o in r.json()["output"] if o["type"] == "message"
                      for c in o["content"] if c.get("type") == "output_text")
+
+
+GUN_ADLARI = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+
+
+def en_iyi_saat(gun: date) -> tuple[str, str] | None:
+    """Paylaşım saatini adaylar arasından güncel araştırmayla seçer. None: yedek saat kullanılır."""
+    if not config.PERPLEXITY_API_KEY:
+        return None
+    try:
+        cevap = perplexity_ara(config.prompt("saat_sec", GUN=GUN_ADLARI[gun.weekday()],
+                                             ADAYLAR=", ".join(config.ADAY_SAATLER)), "year")
+    except Exception as exc:
+        # Hata adresi anahtar taşıyabilir; yalnız türü yazılır.
+        log(f"Saat kararı yapılamadı ({type(exc).__name__}), yedek saat kullanılıyor")
+        return None
+    saat = re.search(r"SAAT:\s*(\d{1,2}:\d{2})", cevap)
+    saat = saat.group(1).zfill(5) if saat else None
+    if saat not in config.ADAY_SAATLER:
+        log("Saat kararı yapılamadı, yedek saat kullanılıyor")
+        return None
+    gerekce = re.search(r"GEREKCE:\s*(.+)", cevap)
+    gerekce = re.sub(r"\[[\w:]*\d+\]", "", gerekce.group(1)).strip() if gerekce else ""  # [1], [web:2]
+    if len(gerekce) > 160:
+        gerekce = gerekce[:160].rsplit(" ", 1)[0] + "..."
+    log(f"Saat kararı: {GUN_ADLARI[gun.weekday()]} {saat} ({gerekce})")
+    return saat, gerekce
+
+
+class Skor(BaseModel):
+    skor: int = Field(ge=1, le=10)
+    gerekce: str
+
+
+def kalite_skoru(post: str, haberler: str) -> tuple[int, str]:
+    """10 üzerinden kalite skoru. Okunamayan cevap hata verir; skorsuz post paylaşılmaz."""
+    cevap = ai.beta.chat.completions.parse(
+        model=config.MODEL_YAZAR, response_format=Skor,
+        messages=[{"role": "user", "content": config.prompt("kalite_skoru", POST=post, HABERLER=haberler)}])
+    sonuc = cevap.choices[0].message.parsed
+    if sonuc is None:
+        raise ValueError("Kalite skoru okunamadı")
+    log(f"Kalite skoru: {sonuc.skor}/10 ({sonuc.gerekce})")
+    return sonuc.skor, sonuc.gerekce.strip()
+
+
+def skor_hatasi(skor: int, gerekce: str) -> str | None:
+    return f"Kalite skoru {skor}/10: {gerekce}" if skor < config.KALITE_ESIGI else None
 
 
 def openai_ara(istek: str) -> str:
@@ -391,16 +440,20 @@ def calis(deneme: bool, son: bool = False, tur: str = "liste") -> None:
     if not config.OPENAI_API_KEY.startswith("sk-"):
         raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
     if son:
-        klasor, _, post, _, gorsel = son_uretimi_yukle()
+        klasor, haberler, post, _, gorsel = son_uretimi_yukle()
         tur = (klasor / "tur.txt").read_text(encoding="utf-8") if (klasor / "tur.txt").exists() else "liste"
-        hatalar = kalite_kontrol(post, gorsel, tur)
+        hatalar, skor = kalite_kontrol(post, gorsel, tur), None
+        if not hatalar:
+            skor = kalite_skoru(post, haberler)
+            hatalar = [h for h in [skor_hatasi(*skor)] if h]
     else:
-        klasor, post, gorsel, hatalar = hazirla(tur)
+        klasor, post, gorsel, hatalar, skor = hazirla(tur)
 
     if deneme:
         log(f"Deneme bitti, çıktı: {klasor}")
         print("\n" + post + f"\n\n({len(post)} karakter)")
         print("Kalite kontrolü: " + ("geçti" if not hatalar else "; ".join(hatalar)))
+        print(f"Kalite skoru: {skor[0]}/10 ({skor[1]})" if skor else "Kalite skoru: yok")
         return
     if hatalar:
         telegram_onay.bilgi("Post kalite kontrolünden geçmedi, paylaşılmadı:\n- " + "\n- ".join(hatalar))
@@ -412,14 +465,18 @@ def calis(deneme: bool, son: bool = False, tur: str = "liste") -> None:
 
 
 def hazirla(tur: str = "liste"):
-    """Üretir ve denetler; kalırsa bir kez baştan üretir. (klasor, post, gorsel, hatalar) döner."""
+    """Üretir, biçimi denetler, 10 üzerinden puanlar; kalırsa bir kez baştan üretir.
+    (klasor, post, gorsel, hatalar, skor) döner; skor (puan, gerekçe), biçim kaldıysa None."""
     for deneme in range(2):
-        klasor, _, post, _, gorsel = uret(tur)
-        hatalar = kalite_kontrol(post, gorsel, tur)
+        klasor, haberler, post, _, gorsel = uret(tur)
+        hatalar, skor = kalite_kontrol(post, gorsel, tur), None
         if not hatalar:
-            return klasor, post, gorsel, []
+            skor = kalite_skoru(post, haberler)
+            hatalar = [h for h in [skor_hatasi(*skor)] if h]
+        if not hatalar:
+            return klasor, post, gorsel, [], skor
         log(f"Kalite kontrolü geçmedi ({deneme + 1}/2): " + "; ".join(hatalar))
-    return klasor, post, gorsel, hatalar
+    return klasor, post, gorsel, hatalar, skor
 
 
 def uret(tur: str = "liste"):

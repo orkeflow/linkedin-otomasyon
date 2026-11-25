@@ -19,13 +19,18 @@ LI_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "")
 LI_TOKEN = os.getenv("LINKEDIN_ACCESS_TOKEN", "")
 LI_PERSON_URN = os.getenv("LINKEDIN_PERSON_URN", "")
 # kapali: müşteri içeriği hattı çalışmaz; onizleme: üretir ve Telegram'a gösterir, paylaşmaz; acik: paylaşır.
+# 2026-11-25'ten beri kapalı (blog tanıtımı ve Cuma Sipariş Asistanı durdu).
 SIRKET_MOD = os.getenv("SIRKET_MOD", "kapali").strip()
 
-# Europe/Istanbul saatiyle. Üretim sabah yapılır, post aynı gün paylaşım saatinde çıkar.
-URETIM_SAATI = os.getenv("URETIM_SAATI", "05:00")
-PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "08:30")
+# Europe/Istanbul saatiyle. Üretim sabah yapılır; paylaşım saatini bot adaylar arasından araştırarak seçer.
+URETIM_SAATI = os.getenv("URETIM_SAATI", "08:00")
+ADAY_SAATLER = os.getenv("ADAY_SAATLER", "11:00,13:00,15:30").split(",")
+# Araştırma yapılamazsa kullanılan yedek saat (gerekçe: PLAN_paylasim_saatleri.md).
+PAYLASIM_SAATI = os.getenv("PAYLASIM_SAATI", "13:00")
+# 10 üzerinden kalite skoru bu değerin altındaysa post paylaşılmaz.
+KALITE_ESIGI = int(os.getenv("KALITE_ESIGI", "7"))
 GEC_KALMA_SAAT = float(os.getenv("GEC_KALMA_SAAT", "4"))
-# Müşteri içeriği (Salı, Perşembe) kişisel profilde bu saatte çıkar.
+# Müşteri içeriği (Çarşamba, Cuma; hat kapalı) kişisel profilde bu saatte çıkar.
 SIRKET_PAYLASIM_SAATI = os.getenv("SIRKET_PAYLASIM_SAATI", "08:30")
 # Çarşamba tanıtılacak yeni blog yazıları bu akıştan okunur.
 BLOG_RSS = os.getenv("BLOG_RSS", "https://orkeflow.com/blog/rss.xml")

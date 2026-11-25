@@ -40,7 +40,8 @@ class Temel(unittest.TestCase):
                         patch.object(w.config, "SIRKET_MOD", "acik"),
                         patch.object(w, "UYARILAN", set()), patch.object(w, "OKUMA_HATASI", 0),
                         patch.object(w, "TG_DURUM", self.root / "telegram.json"),
-                        patch.object(w.main, "eskileri_sil")]
+                        patch.object(w.main, "eskileri_sil"),
+                        patch.object(w.main, "en_iyi_saat", return_value=None)]
         for p in self.patches:
             p.start()
         self.addCleanup(self.tmp.cleanup)
@@ -64,21 +65,80 @@ class Temel(unittest.TestCase):
 class SunucuTest(Temel):
     def test_kisisel_pazartesi_liste(self):
         self.saat(an(16, 5, 1))
-        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [])) as hazirla:
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))) as hazirla:
             w.adim(self.durum("uretim", "2026-11-16T08:30:00+03:00"))
             hazirla.assert_called_with("liste")
 
     def test_takvim(self):
         pazar = an(8, 23)
-        self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T05:00:00+03:00")
-        self.assertEqual(w.sonraki(w.sonraki(pazar)).isoformat(), "2026-11-16T05:00:00+03:00")
-        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-16T05:00:00+03:00"}, an(16, 5))
-        self.assertEqual(s["paylasim"], "2026-11-16T08:30:00+03:00")
-        self.assertEqual(s["sonraki"], "2026-11-23T05:00:00+03:00")
+        self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T08:00:00+03:00")
+        self.assertEqual(w.sonraki(w.sonraki(pazar)).isoformat(), "2026-11-12T08:00:00+03:00")  # Perşembe
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-16T08:00:00+03:00"}, an(16, 8))
+        self.assertEqual(s["paylasim"], "2026-11-16T13:00:00+03:00")  # yedek saat
+        self.assertEqual(s["sonraki"], "2026-11-19T08:00:00+03:00")
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-19T08:00:00+03:00"}, an(19, 8))
+        self.assertEqual(s["paylasim"], "2026-11-19T13:00:00+03:00")
+        self.assertEqual(s["sonraki"], "2026-11-23T08:00:00+03:00")
+        # Çarşamba ve Cuma üretim yok.
+        self.assertEqual(w.sonraki(an(18, 7)).isoformat(), "2026-11-19T08:00:00+03:00")
+        self.assertEqual(w.sonraki(an(20, 7)).isoformat(), "2026-11-23T08:00:00+03:00")
+
+    def test_canli_durum_persembeye_tasinir(self):
+        self.saat(an(25, 12))  # Çarşamba, canlıya alma günü
+        s = w.gecis({"asama": "bitti", "sonraki": "2026-11-30T05:00:00+03:00"})
+        self.assertEqual(s["sonraki"], "2026-11-26T08:00:00+03:00")
+        self.assertEqual(w.oku(), s)
+        dogru = {"asama": "bitti", "sonraki": "2026-11-26T08:00:00+03:00"}
+        self.assertEqual(w.gecis(dict(dogru)), dogru)
+        planli = self.durum("planli", "2026-11-26T13:00:00+03:00")
+        self.assertEqual(w.gecis(dict(planli)), planli)
+
+    def test_kacirilan_calisma_ertelenmez(self):
+        self.saat(an(26, 8, 5))  # sunucu 08:00'i kaçırıp açıldı
+        kacan = {"asama": "bitti", "sonraki": "2026-11-26T08:00:00+03:00"}
+        self.assertEqual(w.gecis(dict(kacan)), kacan)
+
+    def test_saat_secilirse_o_saatte_paylasir(self):
+        self.saat(an(26, 8, 5))
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))), \
+                patch.object(w.main, "en_iyi_saat", return_value=("11:00", "Buffer verisi.")) as sec:
+            w.adim(self.durum("uretim", "2026-11-26T13:00:00+03:00"))
+        sec.assert_called_once_with(datetime(2026, 11, 26).date())
+        s = w.oku()
+        self.assertEqual(s["paylasim"], "2026-11-26T11:00:00+03:00")
+        baslik = w.tg.onizleme.call_args.args[2]
+        self.assertIn("11:00", baslik)
+        self.assertIn("Kalite skoru: 8/10", baslik)
+        self.assertIn("Saat seçimi: Buffer verisi.", baslik)
+        self.saat(an(26, 10, 59))
+        with patch.object(w.main.linkedin, "paylas", return_value="urn:li:share:3") as paylas:
+            w.adim(s)
+            paylas.assert_not_called()
+            self.saat(an(26, 11))
+            w.adim(s)
+            paylas.assert_called_once()
+
+    def test_saat_secilemezse_yedek_saat(self):
+        self.saat(an(26, 8, 5))
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (7, "iyi"))):
+            w.adim(self.durum("uretim", "2026-11-26T13:00:00+03:00"))
+        self.assertEqual(w.oku()["paylasim"], "2026-11-26T13:00:00+03:00")
+        self.assertNotIn("Saat seçimi", w.tg.onizleme.call_args.args[2])
+
+    def test_dusuk_skor_paylasilmaz(self):
+        self.saat(an(26, 8, 5))
+        hata = ["Kalite skoru 6/10: Genel kalmış."]
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), hata, (6, "Genel kalmış."))), \
+                patch.object(w.main.linkedin, "paylas") as paylas:
+            w.adim(self.durum("uretim", "2026-11-26T13:00:00+03:00"))
+            paylas.assert_not_called()
+        self.assertEqual(w.oku()["asama"], "bitti")
+        self.assertIn("6/10", w.tg.bilgi.call_args.args[0])
+        w.main.en_iyi_saat.assert_not_called()
 
     def test_uretim_planlar_paylasmaz(self):
         self.saat(an(13, 5, 1))
-        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [])), \
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))), \
                 patch.object(w.main.linkedin, "paylas") as paylas:
             w.adim(self.durum("uretim"))
             paylas.assert_not_called()
@@ -112,7 +172,7 @@ class SunucuTest(Temel):
 
     def test_kalite_kalirsa_paylasmaz(self):
         self.saat(an(13, 5, 1))
-        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), ["Post boş."])):
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), ["Post boş."], None)):
             w.adim(self.durum("uretim"))
         self.assertEqual(w.oku()["asama"], "bitti")
         self.assertIn("Post boş.", w.tg.bilgi.call_args.args[0])
@@ -159,7 +219,7 @@ class SunucuTest(Temel):
     def test_gunler_degisince_sonraki_duzelir(self):
         self.saat(an(21, 16))  # Cumartesi
         s = w.gecis({"asama": "bitti", "sonraki": "2026-11-24T05:00:00+03:00", "offset": 7}, w.SIRKET)
-        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-25T05:00:00+03:00", "offset": 7})
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-25T08:00:00+03:00", "offset": 7})
         self.assertEqual(w.oku(w.SIRKET_DURUM), s)
 
 
@@ -177,16 +237,16 @@ class SirketHattiTest(Temel):
                                                     "message": {"chat": {"id": int(sohbet)}}}}
 
     def test_takvim_carsamba_cuma(self):
-        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-18T05:00:00+03:00"}, an(18, 5), w.SIRKET)
+        s = w.baslat({"asama": "bitti", "sonraki": "2026-11-18T08:00:00+03:00"}, an(18, 8), w.SIRKET)
         self.assertEqual(s["paylasim"], "2026-11-18T08:30:00+03:00")
-        self.assertEqual(s["sonraki"], "2026-11-20T05:00:00+03:00")
-        self.assertEqual(w.sonraki(an(20, 6), w.SIRKET.gunler).isoformat(), "2026-11-25T05:00:00+03:00")
-        self.assertEqual(w.sonraki(an(13, 6)).isoformat(), "2026-11-16T05:00:00+03:00")  # kişisel aynı
+        self.assertEqual(s["sonraki"], "2026-11-20T08:00:00+03:00")
+        self.assertEqual(w.sonraki(an(20, 9), w.SIRKET.gunler).isoformat(), "2026-11-25T08:00:00+03:00")
+        self.assertEqual(w.sonraki(an(13, 9)).isoformat(), "2026-11-16T08:00:00+03:00")  # kişisel Pzt/Per
 
     def test_ilk_acilis(self):
-        self.saat(an(13, 6))
+        self.saat(an(13, 9))
         s = w.gecis({}, w.SIRKET)
-        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-18T05:00:00+03:00"})
+        self.assertEqual(s, {"asama": "bitti", "sonraki": "2026-11-18T08:00:00+03:00"})
         self.assertEqual(w.oku(w.SIRKET_DURUM), s)
         self.assertFalse(w.DURUM.exists())
 
@@ -397,6 +457,73 @@ class SirketHattiTest(Temel):
         for mod in ("onizleme", "acik"):
             with patch.object(w.config, "SIRKET_MOD", mod):
                 self.assertEqual(w.hatlari_kur(), [w.KISISEL, w.SIRKET])
+
+
+class SaatVeSkorTest(unittest.TestCase):
+    def setUp(self):
+        for p in (patch.object(w.main, "log"), patch.object(w.main.config, "PERPLEXITY_API_KEY", "pplx-test")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def sec(self, cevap=None, hata=None):
+        from datetime import date
+        with patch.object(w.main, "perplexity_ara", return_value=cevap, side_effect=hata) as ara:
+            sonuc = w.main.en_iyi_saat(date(2026, 11, 26))
+        return sonuc, ara
+
+    def test_aday_saat_kabul_edilir(self):
+        sonuc, ara = self.sec("SAAT: 11:00\nGEREKCE: Buffer 2026 verisine göre Perşembe öğleden önce güçlü.[1][web:2]")
+        self.assertEqual(sonuc, ("11:00", "Buffer 2026 verisine göre Perşembe öğleden önce güçlü."))
+        self.assertIn("Perşembe", ara.call_args.args[0])
+        self.assertIn("11:00, 13:00, 15:30", ara.call_args.args[0])
+        self.assertEqual(ara.call_args.args[1], "year")
+
+    def test_aday_disi_bozuk_ya_da_hata_yedege_duser(self):
+        self.assertIsNone(self.sec("SAAT: 22:00\nGEREKCE: Akşam.")[0])
+        self.assertIsNone(self.sec("Bence öğlen iyi.")[0])
+        self.assertIsNone(self.sec(hata=TimeoutError)[0])
+
+    def test_anahtar_yoksa_arama_yapilmaz(self):
+        with patch.object(w.main.config, "PERPLEXITY_API_KEY", ""):
+            sonuc, ara = self.sec("SAAT: 11:00")
+        self.assertIsNone(sonuc)
+        ara.assert_not_called()
+
+    def hazirla(self, skorlar):
+        with patch.object(w.main, "uret", return_value=(Path("k"), "haberler", POST, "", png())) as uret, \
+                patch.object(w.main, "kalite_kontrol", return_value=[]), \
+                patch.object(w.main, "kalite_skoru", side_effect=skorlar):
+            return w.main.hazirla("liste"), uret
+
+    def test_skor_esigi(self):
+        (_, _, _, hatalar, skor), uret = self.hazirla([(8, "Güçlü.")])
+        self.assertEqual((hatalar, skor, uret.call_count), ([], (8, "Güçlü."), 1))
+        (_, _, _, hatalar, _), _ = self.hazirla([(7, "Yeterli.")])
+        self.assertEqual(hatalar, [])  # 7 tam sınırda geçer
+
+    def test_dusuk_skor_bir_kez_yeniden_uretilir(self):
+        (_, _, _, hatalar, skor), uret = self.hazirla([(6, "Genel."), (8, "İyi.")])
+        self.assertEqual((hatalar, skor, uret.call_count), ([], (8, "İyi."), 2))
+        (_, _, _, hatalar, _), uret = self.hazirla([(6, "Genel."), (5, "Sıradan.")])
+        self.assertEqual(hatalar, ["Kalite skoru 5/10: Sıradan."])
+        self.assertEqual(uret.call_count, 2)
+
+    def test_skorlanamayan_post_hata_verir(self):
+        with self.assertRaises(ValueError):
+            self.hazirla(ValueError("okunamadı"))
+
+    def test_bicim_kalirsa_skor_istenmez(self):
+        with patch.object(w.main, "uret", return_value=(Path("k"), "haberler", "", "", png())), \
+                patch.object(w.main, "kalite_skoru") as skor:
+            *_, hatalar, sonuc = w.main.hazirla("liste")
+        skor.assert_not_called()
+        self.assertEqual((hatalar, sonuc), (["Post boş."], None))
+
+    def test_skor_talimati_post_ve_haberi_icerir(self):
+        metin = w.main.config.prompt("kalite_skoru", POST="POSTMETNI", HABERLER="HABERMETNI")
+        self.assertIn("POSTMETNI", metin)
+        self.assertIn("HABERMETNI", metin)
+        self.assertIn("7", metin)
 
 
 class TemizlikTest(unittest.TestCase):

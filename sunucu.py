@@ -1,8 +1,9 @@
-"""Tek kopyalı, kalıcı durumlu Railway çalışanı. İki hat, onay yok. Haftada üç post.
+"""Tek kopyalı, kalıcı durumlu Railway çalışanı. Onay yok. Haftada iki post.
 
-Her ikisi de kişisel profile paylaşır, 05:00 üretir, 08:30'da paylaşır.
-AI hattı: Pazartesi. Müşteri içeriği hattı: Çarşamba, Cuma; Telegram'daki 'Paylaşma' düğmesi iptal
-eder, link ilk yoruma eklenir. SIRKET_MOD tam olarak 'acik' değilse müşteri içeriği paylaşılmaz.
+AI hattı: Pazartesi ve Perşembe 08:00'de üretir; 10 üzerinden kalite skoru KALITE_ESIGI altındaysa
+paylaşmaz; saati ADAY_SAATLER arasından araştırarak seçer, olmazsa PAYLASIM_SAATI.
+Müşteri içeriği hattı (Çarşamba, Cuma) 2026-11-25'ten beri SIRKET_MOD=kapali ile durur; kod duruyor.
+Açıkken Telegram'daki 'Paylaşma' düğmesi iptal eder, link ilk yoruma eklenir.
 """
 import json
 import time
@@ -19,7 +20,7 @@ SAAT = ZoneInfo("Europe/Istanbul")
 DURUM = config.CIKTI / "sunucu.json"
 SIRKET_DURUM = config.CIKTI / "sirket.json"
 TG_DURUM = config.CIKTI / "telegram.json"  # Telegram okuma noktası
-GUNLER = (0,)  # AI hattı: Pazartesi
+GUNLER = (0, 3)  # AI hattı: Pazartesi, Perşembe
 ESKI_ONAY_ASAMALARI = ("hazir", "bekliyor", "karar", "revize")
 MAX_URETIM_DENEME = 3
 IPTAL_PENCERESI = 30  # dakika; müşteri içeriği önizlemesi paylaşımdan en az bu kadar önce gider
@@ -29,7 +30,7 @@ OKUMA_HATASI = 0
 
 
 class Kisisel:
-    """Kişisel profil: Pazartesi haftanın AI gelişmeleri listesi."""
+    """Kişisel profil: Pazartesi ve Perşembe haftanın AI gelişmeleri listesi."""
     etiket = ""
     gunler = GUNLER
     onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
@@ -40,14 +41,22 @@ class Kisisel:
     def saat(self):
         return config.PAYLASIM_SAATI
 
+    def saat_sec(self, gun):
+        return main.en_iyi_saat(gun)
+
     def uret(self, s):
-        k, post, gorsel, hatalar = main.hazirla("liste")
-        return k, post, gorsel, hatalar, {}
+        k, post, gorsel, hatalar, skor = main.hazirla("liste")
+        return k, post, gorsel, hatalar, {"skor": list(skor)} if skor else {}
 
     def onizle(self, s, gorsel):
         """Önizlemeyi yollar. False dönerse post paylaşılmaz."""
         saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
-        tg.onizleme(s["post"], gorsel, f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak.")
+        baslik = f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak."
+        if s.get("skor"):
+            baslik += f"\nKalite skoru: {s['skor'][0]}/10"
+        if s.get("saat_gerekce"):
+            baslik += f"\nSaat seçimi: {s['saat_gerekce']}"
+        tg.onizleme(s["post"], gorsel, baslik)
         return True
 
     def izinli(self):
@@ -83,6 +92,9 @@ class Sirket(Kisisel):
 
     def saat(self):
         return config.SIRKET_PAYLASIM_SAATI
+
+    def saat_sec(self, gun):
+        return None
 
     def uret(self, s):
         tur = sirket.gun_turu(datetime.fromisoformat(s["paylasim"]).date())
@@ -192,6 +204,9 @@ def adim(s, hat=KISISEL):
             bitir(s, "Post kalite kontrolünden geçmedi, paylaşılmadı:\n- " + "\n- ".join(hatalar), hat)
             return
         s.update(asama="planli", klasor=str(k), post=post, gorsel=str(k / "gorsel.png"), **ek)
+        if secim := hat.saat_sec(datetime.fromisoformat(s["paylasim"]).date()):
+            s["paylasim"] = _saate(datetime.fromisoformat(s["paylasim"]), secim[0]).isoformat()
+            s["saat_gerekce"] = secim[1]
         yaz(s, hat.durum())
         onizle_kaydet(s, hat)
     elif asama == "planli":
@@ -359,9 +374,13 @@ def gecis(s, hat=KISISEL):
         yaz(s, hat.durum())
         main.log("Onay bekleyen eski post kapatıldı")
         tg.bilgi("Onay bekleyen eski post kapatıldı. Bundan sonra paylaşım onaysız ve otomatik.")
-    elif s["asama"] == "bitti" and datetime.fromisoformat(s["sonraki"]).weekday() not in hat.gunler:
-        s = {**s, "sonraki": sonraki(simdi, hat.gunler).isoformat()}  # paylaşım günleri değişti
+    elif (s["asama"] == "bitti" and datetime.fromisoformat(s["sonraki"]) > simdi
+          and s["sonraki"] != (yeni := sonraki(simdi, hat.gunler).isoformat())):
+        # Bekleyen iş yok; gün ya da üretim saati değiştiyse takvim yeniden kurulur.
+        # Geçmiş tarih kaçırılmış çalışmadır, ertelenmez; ilerlet onu hemen başlatır.
+        s = {**s, "sonraki": yeni}
         yaz(s, hat.durum())
+        main.log(f"{hat.etiket}Takvim güncellendi: {yeni}")
     return s
 
 

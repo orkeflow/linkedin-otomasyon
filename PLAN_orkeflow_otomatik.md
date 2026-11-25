@@ -1,3 +1,5 @@
+> Takvim, saat ve kalite kapısı `PLAN_paylasim_saatleri.md` ile değişti.
+
 # LinkedIn Otomasyonu: Orkeflow tasarımı + tam otomatik paylaşım
 
 Tarih: 2026-11-12. Önceki taşıma planı `PLAN.md` içinde, bu dosya onun üstüne gelen değişikliktir.

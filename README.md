@@ -7,10 +7,12 @@ Yerel Windows görevi kapalıdır. Yönetim ayarı `.railway/railway.ts` içinde
 `npm ci` yalnız yönetim SDK'sını kurar. Sunucunun kendisi Python ile çalışır.
 Hesap bilgileri bu ayarda yönetilmez; Railway gizli değişkenlerinde korunur.
 
-`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Haftada üç gün (pazartesi, çarşamba, cuma)
-Europe/Istanbul 05:00'te üretir, aynı gün 08:30'da onaysız paylaşır; ayrıca Railway cron
-kurulmaz. Saatler `URETIM_SAATI`, `PAYLASIM_SAATI` ve `GEC_KALMA_SAAT` (varsayılan 4) ile
-değişir. İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sonrası
+`sunucu.py` Linux üzerinde tek süreç olarak çalışır. Haftada iki gün (pazartesi, perşembe)
+Europe/Istanbul 08:00'de üretir, aynı gün seçilen saatte onaysız paylaşır; ayrıca Railway cron
+kurulmaz. Paylaşım saatini bot `ADAY_SAATLER` (11:00, 13:00, 15:30) arasından o günün güncel
+araştırmasıyla seçer (Perplexity, `prompts/10_saat_sec.md`); olmazsa `PAYLASIM_SAATI` (13:00).
+Saatler `URETIM_SAATI`, `ADAY_SAATLER`, `PAYLASIM_SAATI` ve `GEC_KALMA_SAAT` (varsayılan 4) ile
+değişir. Açılışta `bitti` durumundaki ileri tarihli takvim yeni gün ve saate göre yeniden kurulur. İlk açılışta bir sonraki zamanı bekler, hemen içerik üretmez. Kesinti sonrası
 paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Telegram'a yazılır.
 Üretim hatası en çok 3 kez denenir.
 
@@ -27,12 +29,12 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 - LinkedIn erişim yetkisi süresi dolduğunda yeniden yetkilendirme gerekir.
   Hatalar Telegram'a bildirilir; anahtar içerebilen hata adresleri kayda yazılmaz.
 
-İki hat çalışır, ikisi de **kişisel profile** paylaşır (05:00 üretim, 08:30 paylaşım). Haftada üç post:
-Pazartesi, Çarşamba, Cuma. Salı ve Perşembe paylaşım yok (kullanıcı kararı).
-**AI hattı**: Pazartesi "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi (okur KOBİ sahibi).
-(Tek haber biçimi, `--tek`, kodda duruyor
-ama takvimde yok; OpenAI maliyeti için haftada üç paylaşım.)
-**Müşteri içeriği hattı** (`sirket.py`, ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
+Tek hat çalışır, **kişisel profile** paylaşır. Haftada iki post: Pazartesi ve Perşembe
+(2026-11-25 kullanıcı kararı; ayrıntı `PLAN_paylasim_saatleri.md`).
+**AI hattı**: Pazartesi ve Perşembe "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi
+(okur KOBİ sahibi). (Tek haber biçimi, `--tek`, kodda duruyor ama takvimde yok.)
+**Müşteri içeriği hattı 2026-11-25'ten beri kapalı** (`SIRKET_MOD=kapali`; blog tanıtımı ve Sipariş
+Asistanı durdu). Kod duruyor, açılırsa şöyle çalışır. `sirket.py` (ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
 WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
 yazılar varsa (en çok 3, hepsi tek postta) onların tanıtımı (`BLOG_RSS`, varsayılan https://orkeflow.com/blog/rss.xml,
 `prompts/9_blog_tanitim.md`), yoksa sırayla otomasyon ya da müşteri kazanma ipucu. Yazı kullanıcının
@@ -50,7 +52,7 @@ Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur sipa
 Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
-Pazartesi 05:00'te bu haftanın AI haberlerini web'de arar,
+Pazartesi ve Perşembe 08:00'de bu haftanın AI haberlerini web'de arar,
 işletme sahibine en yakın 3 gelişmeyi anlatan postu ve Orkeflow renklerinde (kırık beyaz, grafit,
 turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
 numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
@@ -58,11 +60,16 @@ gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com
 becerisinin Türkçe kurallarıyla (`prompts/insan_kurallari.md`, `prompts/6_insanlastir.md`) elden geçer:
 yapay zeka kalıpları ayıklanır, bilgi ve biçim korunur; olmazsa post aynen kalır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
 sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
-yine kalırsa paylaşılmaz. Geçen post 08:30'da onaysız paylaşılır. Telegram yalnız bilgi verir:
-05:00'te önizleme, paylaşınca link.
+yine kalırsa paylaşılmaz. Biçim denetimini geçen post 10 üzerinden puanlanır (`main.kalite_skoru`,
+`prompts/11_kalite_skoru.md`, yapılandırılmış çıktı). Skor `KALITE_ESIGI` (7) altındaysa post bir kez
+baştan üretilir; yine altındaysa paylaşılmaz ve Telegram'a skor ile neden yazılır. Skorlanamayan post
+paylaşılmaz (üretim hatası sayılır, en çok 3 deneme). Geçen post seçilen saatte onaysız paylaşılır.
+Telegram yalnız bilgi verir: 08:00 civarı önizleme (saat, kalite skoru, saat seçiminin gerekçesi),
+paylaşınca link.
 
 n8n akışının (`LinkedIn Otomasyonu (2).json`) Python karşılığıdır. İlk kararlar: `PLAN.md`;
-Orkeflow tasarımı ve onaysız akış: `PLAN_orkeflow_otomatik.md`.
+Orkeflow tasarımı ve onaysız akış: `PLAN_orkeflow_otomatik.md`. Pzt+Per takvimi, saat kararı ve
+kalite skoru: `PLAN_paylasim_saatleri.md`.
 Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek için oraları düzenle.
 
 ## Stack
