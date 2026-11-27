@@ -51,8 +51,7 @@ class Kisisel:
     def onizle(self, s, gorsel):
         """Önizlemeyi yollar. False dönerse post paylaşılmaz."""
         saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
-        baslik = (f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak. "
-                  f"O saatten sonraki ilk saati post başında geçirebilirsen erişim artar.")
+        baslik = f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak."
         if s.get("skor"):
             baslik += f"\nKalite skoru: {s['skor'][0]}/10"
         if s.get("saat_gerekce"):
@@ -80,13 +79,6 @@ class Kisisel:
     def paylasildi(self):
         return "LinkedIn'de paylaşıldı ✅"
 
-    def hatirlatma(self):
-        # LinkedIn postu önce küçük bir gruba gösterir; ilk saatte etkileşim yoksa dağıtımı keser.
-        # Bu adım otomatikleştirilmez: otomatik yorum ve beğeni LinkedIn kurallarına aykırı.
-        return ("\n\nŞimdi ilk 60 dakika önemli:\n"
-                "- Gelen her yoruma birkaç cümleyle cevap ver.\n"
-                "- Postun altına kendin bir ek bilgi ya da soru yaz.\n"
-                "- Konuyla ilgilenecek 2-3 kişiye postu doğrudan gönder.")
 
 
 class Sirket(Kisisel):
@@ -239,7 +231,7 @@ def adim(s, hat=KISISEL):
         hat.gecmise_ekle(s)  # Geçmişte yinelenen kayıt da engellenir.
         ek = hat.yorum(s)
         link = f"\nhttps://www.linkedin.com/feed/update/{s['post_id']}/" if s.get("post_id") else ""
-        bitir(s, hat.paylasildi() + link + ek + hat.hatirlatma(), hat)
+        bitir(s, hat.paylasildi() + link + ek, hat)
     elif asama == "yayinlaniyor":
         bitir(s, "LinkedIn gönderiminin sonucu belirsiz. Çift paylaşımı önlemek için durduruldu. "
                  "LinkedIn'den kontrol edin.", hat)

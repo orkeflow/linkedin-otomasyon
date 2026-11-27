@@ -75,15 +75,6 @@ class SunucuTest(Temel):
             w.adim(self.durum("uretim", "2026-11-19T13:00:00+03:00"))
             hazirla.assert_called_with("tek")
 
-    def test_paylasinca_ilk_saat_hatirlatmasi(self):
-        s = self.durum("yayinlandi")
-        s["post_id"] = "urn:li:share:1"
-        w.adim(s)
-        mesaj = w.tg.bilgi.call_args.args[0]
-        self.assertIn("paylaşıldı ✅", mesaj)
-        self.assertIn("ilk 60 dakika", mesaj)
-        self.assertLess(mesaj.index("feed/update"), mesaj.index("ilk 60 dakika"))
-
     def test_takvim(self):
         pazar = an(8, 23)
         self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T08:00:00+03:00")

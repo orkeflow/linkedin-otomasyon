@@ -35,8 +35,7 @@ Tek hat çalışır, **kişisel profile** paylaşır. Haftada iki post: Pazartes
 Perşembe tek haberin derin anlatımı (`--tek`, `main.GUN_TURU`). 2026-11-27'den beri: girişi her post
 farklı ve somut bir sonuçla başlar (aynı giriş 14 gün içinde tekrar edilemez), postlar 900-1200
 karakter ve yazarın kısa görüşünü içerir (uydurma deneyim yasak), sınır 1300. Telegram önizlemesi
-uzun postu ayrı mesajla gönderir; paylaşım mesajı ilk 60 dakika için hatırlatma içerir (yorumlara
-cevap ver). Otomatik yorum ya da beğeni yapılmaz: LinkedIn kurallarına aykırı.
+uzun postu ayrı mesajla gönderir.
 **Müşteri içeriği hattı 2026-11-25'ten beri kapalı** (`SIRKET_MOD=kapali`; blog tanıtımı ve Sipariş
 Asistanı durdu). Kod duruyor, açılırsa şöyle çalışır. `sirket.py` (ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
 WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
