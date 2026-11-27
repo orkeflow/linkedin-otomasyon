@@ -25,8 +25,19 @@ import linkedin
 import telegram_onay
 
 ai = OpenAI(api_key=config.OPENAI_API_KEY)
-SINIR = 700
-TEK_SINIR = 900
+# Okurun postta kaldığı süre de dağıtım sinyali; çok kısa post "devamını gör"e tıklatmaz.
+SINIR = 1300
+TEK_SINIR = 1300
+# Pazartesi haftanın listesi, Perşembe tek haberin derin anlatımı: her post aynı kalıpta olmasın.
+GUN_TURU = {0: "liste", 3: "tek"}
+
+
+def gune_gore_tur(gun: date) -> str:
+    return GUN_TURU.get(gun.weekday(), "liste")
+
+
+def ilk_satir(post: str) -> str:
+    return next((s.strip() for s in post.strip().splitlines() if s.strip()), "")
 
 
 def log(mesaj: str) -> None:
@@ -320,7 +331,8 @@ def kalite_kontrol(post: str, gorsel: bytes, tur: str = "liste") -> list[str]:
         madde = madde_sayisi(post)
         if not 2 <= madde <= 3:
             hatalar.append(f"Numaralı madde sayısı {madde}, 2 ile 3 arası olmalı.")
-        giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])", post.strip().splitlines()[0])
+        # Giriş artık serbest; yalnız "N gelişme" diyorsa sayı madde sayısıyla tutmalı.
+        giris = re.search(r"(?<![\w-])(\d{1,2})(?![\w-])[^\n]*gelişme", ilk_satir(post))
         if giris and int(giris.group(1)) != madde:
             hatalar.append(f"Girişte {giris.group(1)} yazıyor ama {madde} madde var.")
     if re.search(r"\bYZ\b", post):
@@ -333,9 +345,11 @@ def kalite_kontrol(post: str, gorsel: bytes, tur: str = "liste") -> list[str]:
         hatalar.append(hata)
     try:
         sinir_tarih = (datetime.now() - timedelta(days=14)).isoformat()
-        if any(k["tarih"] >= sinir_tarih and k["post"].strip() == post.strip()
-               for k in json.loads(GECMIS.read_text(encoding="utf-8"))):
+        son = [k for k in json.loads(GECMIS.read_text(encoding="utf-8")) if k["tarih"] >= sinir_tarih]
+        if any(k["post"].strip() == post.strip() for k in son):
             hatalar.append("Aynı post son 14 günde paylaşılmış.")
+        elif any(ilk_satir(k["post"]).lower() == ilk_satir(post).lower() for k in son):
+            hatalar.append("Giriş satırı son 14 gündeki bir postla aynı; her post farklı başlamalı.")
     except (FileNotFoundError, ValueError):
         pass
     return hatalar

@@ -356,13 +356,24 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(cagir.call_args.kwargs["data"]["offset"], 5)
         self.assertEqual(json.loads(cagir.call_args.kwargs["data"]["allowed_updates"]), ["callback_query"])
 
-    def test_uzun_aciklama_telegram_sinirini_asmaz(self):
+    def test_uzun_post_kesilmeden_ayri_mesajla_gider(self):
         # Telegram 1024 sınırını UTF-16 birimiyle sayar; emoji iki birimdir.
+        metin = "😀" * 700
         with patch.object(telegram_onay, "_cagir") as cagir:
-            telegram_onay.onizleme("😀" * 700, b"g", "baslik")
-        aciklama = cagir.call_args.kwargs["data"]["caption"]
-        self.assertLessEqual(len(aciklama.encode("utf-16-le")) // 2, 1024)
-        self.assertTrue(aciklama.startswith("baslik"))
+            telegram_onay.onizleme(metin, b"g", "baslik", dugme=("Paylaşma", "iptal:x"))
+        foto, mesaj = cagir.call_args_list
+        self.assertEqual(foto.args[0], "sendPhoto")
+        self.assertEqual(foto.kwargs["data"]["caption"], "baslik")
+        self.assertNotIn("reply_markup", foto.kwargs["data"])
+        self.assertEqual(mesaj.args[0], "sendMessage")
+        self.assertEqual(mesaj.kwargs["data"]["text"], metin)
+        self.assertIn("reply_markup", mesaj.kwargs["data"])
+
+    def test_kisa_post_tek_mesajda(self):
+        with patch.object(telegram_onay, "_cagir") as cagir:
+            telegram_onay.onizleme("metin", b"g", "baslik")
+        cagir.assert_called_once()
+        self.assertEqual(cagir.call_args.kwargs["data"]["caption"], "baslik\n\nmetin")
 
     def test_eski_dugme_cevabi_hata_firlatmaz(self):
         with patch.object(telegram_onay, "_cagir", side_effect=RuntimeError):

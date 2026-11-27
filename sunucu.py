@@ -1,6 +1,6 @@
 """Tek kopyalı, kalıcı durumlu Railway çalışanı. Onay yok. Haftada iki post.
 
-AI hattı: Pazartesi ve Perşembe 08:00'de üretir; 10 üzerinden kalite skoru KALITE_ESIGI altındaysa
+AI hattı: Pazartesi (haftanın listesi) ve Perşembe (tek haber) 08:00'de üretir; 10 üzerinden kalite skoru KALITE_ESIGI altındaysa
 paylaşmaz; saati ADAY_SAATLER arasından araştırarak seçer, olmazsa PAYLASIM_SAATI.
 Müşteri içeriği hattı (Çarşamba, Cuma) 2026-11-25'ten beri SIRKET_MOD=kapali ile durur; kod duruyor.
 Açıkken Telegram'daki 'Paylaşma' düğmesi iptal eder, link ilk yoruma eklenir.
@@ -30,7 +30,7 @@ OKUMA_HATASI = 0
 
 
 class Kisisel:
-    """Kişisel profil: Pazartesi ve Perşembe haftanın AI gelişmeleri listesi."""
+    """Kişisel profil: Pazartesi haftanın AI gelişmeleri listesi, Perşembe tek haberin derin anlatımı."""
     etiket = ""
     gunler = GUNLER
     onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
@@ -45,13 +45,14 @@ class Kisisel:
         return main.en_iyi_saat(gun)
 
     def uret(self, s):
-        k, post, gorsel, hatalar, skor = main.hazirla("liste")
+        k, post, gorsel, hatalar, skor = main.hazirla(main.gune_gore_tur(datetime.fromisoformat(s["paylasim"]).date()))
         return k, post, gorsel, hatalar, {"skor": list(skor)} if skor else {}
 
     def onizle(self, s, gorsel):
         """Önizlemeyi yollar. False dönerse post paylaşılmaz."""
         saat = datetime.fromisoformat(s["paylasim"]).strftime("%H:%M")
-        baslik = f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak."
+        baslik = (f"Bugünün postu hazır, {saat}'da kendiliğinden paylaşılacak. "
+                  f"O saatten sonraki ilk saati post başında geçirebilirsen erişim artar.")
         if s.get("skor"):
             baslik += f"\nKalite skoru: {s['skor'][0]}/10"
         if s.get("saat_gerekce"):
@@ -78,6 +79,14 @@ class Kisisel:
 
     def paylasildi(self):
         return "LinkedIn'de paylaşıldı ✅"
+
+    def hatirlatma(self):
+        # LinkedIn postu önce küçük bir gruba gösterir; ilk saatte etkileşim yoksa dağıtımı keser.
+        # Bu adım otomatikleştirilmez: otomatik yorum ve beğeni LinkedIn kurallarına aykırı.
+        return ("\n\nŞimdi ilk 60 dakika önemli:\n"
+                "- Gelen her yoruma birkaç cümleyle cevap ver.\n"
+                "- Postun altına kendin bir ek bilgi ya da soru yaz.\n"
+                "- Konuyla ilgilenecek 2-3 kişiye postu doğrudan gönder.")
 
 
 class Sirket(Kisisel):
@@ -230,7 +239,7 @@ def adim(s, hat=KISISEL):
         hat.gecmise_ekle(s)  # Geçmişte yinelenen kayıt da engellenir.
         ek = hat.yorum(s)
         link = f"\nhttps://www.linkedin.com/feed/update/{s['post_id']}/" if s.get("post_id") else ""
-        bitir(s, hat.paylasildi() + link + ek, hat)
+        bitir(s, hat.paylasildi() + link + ek + hat.hatirlatma(), hat)
     elif asama == "yayinlaniyor":
         bitir(s, "LinkedIn gönderiminin sonucu belirsiz. Çift paylaşımı önlemek için durduruldu. "
                  "LinkedIn'den kontrol edin.", hat)
