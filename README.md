@@ -31,8 +31,9 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 
 Tek hat çalışır, **kişisel profile** paylaşır. Haftada iki post: Pazartesi ve Perşembe
 (2026-11-25 kullanıcı kararı; ayrıntı `PLAN_paylasim_saatleri.md`).
-**AI hattı**: Pazartesi ve Perşembe "Bu hafta yapay zekada işletmenizi ilgilendiren 3 gelişme" listesi
-(okur KOBİ sahibi). (Tek haber biçimi, `--tek`, kodda duruyor ama takvimde yok.)
+**AI hattı**: Pazartesi ve Perşembe günün tek AI haberi ve o habere özgün görsel (okur KOBİ sahibi;
+2026-11-29 kullanıcı kararı, ayrıntı `PLAN_gunun_haberi.md`). (Eski haftalık liste postu ve Orkeflow
+bilgi kartı, `--liste`, kodda duruyor ama takvimde yok.)
 **Müşteri içeriği hattı 2026-11-25'ten beri kapalı** (`SIRKET_MOD=kapali`; blog tanıtımı ve Sipariş
 Asistanı durdu). Kod duruyor, açılırsa şöyle çalışır. `sirket.py` (ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
 WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
@@ -47,19 +48,28 @@ eklemeyi söyler. Önizleme Telegram'a "Paylaşma" düğmesiyle gelir; önizleme
 gitmeden paylaşılmaz, iptal için en az 30 dakika kalır. `SIRKET_MOD`: `kapali` (varsayılan),
 `onizleme` (üretir, paylaşmaz), `acik` (paylaşır). Durum `/data/sirket.json`, geçmiş
 `/data/sirket_paylasilanlar.json`. Bir hattın hatası ötekini durdurmaz.
-Deneme: `python main.py --deneme [--tek]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
+Deneme: `python main.py --deneme [--liste]`, `python sirket.py --deneme --tur siparis_asistani|otomasyon|ipucu|blog`.
 
 Kontrol: `python -m unittest test_sunucu test_sirket -v`. Bu testler dış hizmetlere bağlanmaz.
 Gerçek Telegram teslimatı ve sunucunun yeniden başlatılması ayrıca doğrulanmalıdır.
 
-Pazartesi ve Perşembe 08:00'de bu haftanın AI haberlerini web'de arar,
-işletme sahibine en yakın 3 gelişmeyi anlatan postu ve Orkeflow renklerinde (kırık beyaz, grafit,
-turuncu #FF6A00) yatay 1536x1024 bir bilgi kartı görseli üretir (başlık, özet kutucukları,
-numaralı kartlar, akış şeridi; ortak tasarım `prompts/0_gorsel_stil.md`). Görselin sol üst köşesine
-gerçek Orkeflow logosu (`marka/orkeflow-logo-yatay.png`: amblem + "orkeflow.com") basılır. Her post (müşteri içeriği dahil) yazıldıktan sonra humanizer
+Pazartesi ve Perşembe 08:00'de dün ve bugün yayımlanan AI haberlerini web'de arar (Pazartesi son 3
+gün, çünkü hafta sonu duyuru çıkmaz; haber yoksa son 3 güne genişler, yine yoksa o gün paylaşım
+olmaz; `main.gunun_haberleri`, `prompts/12_gunun_arama.md`). Aynı sayfayı kaynak gösteren maddeler ve
+gün derleme sayfaları haber sayılmaz. İşletme sahibine en çok dokunan TEK haberi anlatan postu yazar
+(`prompts/2b_tek_haber.md`: 5 kısa paragraf, en çok 850 karakter) ve o habere özgün yatay 1536x1024
+bir görsel çizer. Görselde Orkeflow tasarımı yoktur: logo, krem zemin, turuncu ana renk, bilgi kartı
+düzeni ve yazı kullanılmaz. Art direktör talimatı (`prompts/3b_tek_haber_gorsel.md`,
+`main.gorsel_fikri`) haberin konusundan tek bir sahne, sekiz tarzdan biri ve bir renk paleti seçer;
+son görsellerin notlarını (`cikti/<tarih>/gorsel_notu.txt`) görür ve son iki görselin tarzını ve renk
+ailesini tekrar etmez. Çizim boş sayfadan yapılır (`main.ozgun_ciz`). Çizilen görsele bir model bakar
+(`main.gorsel_denetle`): okunabilen yazı, şirket logosu ya da gerçekçi insan yüzü varsa ya da görsel
+haberle ilgisizse post kalır. Eski liste postunda (`--liste`) ve kapalı müşteri içeriği hattında
+Orkeflow bilgi kartı (`prompts/0_gorsel_stil.md`) ve logosu (`marka/orkeflow-logo-yatay.png`) aynen
+durur. Her post (müşteri içeriği dahil) yazıldıktan sonra humanizer
 becerisinin Türkçe kurallarıyla (`prompts/insan_kurallari.md`, `prompts/6_insanlastir.md`) elden geçer:
-yapay zeka kalıpları ayıklanır, bilgi ve biçim korunur; olmazsa post aynen kalır. Post otomatik kalite kontrolünden geçer (uzunluk, madde
-sayısı, "YZ", uzun tire, hashtag, görsel boyutu, tekrar); kalırsa bir kez baştan üretilir,
+yapay zeka kalıpları ayıklanır, bilgi ve biçim korunur; olmazsa post aynen kalır. Post otomatik kalite kontrolünden geçer (uzunluk, paragraf
+düzeni, "YZ", uzun tire, hashtag, görsel boyutu, görsel denetimi, tekrar); kalırsa bir kez baştan üretilir,
 yine kalırsa paylaşılmaz. Biçim denetimini geçen post 10 üzerinden puanlanır (`main.kalite_skoru`,
 `prompts/11_kalite_skoru.md`, yapılandırılmış çıktı). Skor `KALITE_ESIGI` (7) altındaysa post bir kez
 baştan üretilir; yine altındaysa paylaşılmaz ve Telegram'a skor ile neden yazılır. Skorlanamayan post
@@ -69,7 +79,7 @@ paylaşınca link.
 
 n8n akışının (`LinkedIn Otomasyonu (2).json`) Python karşılığıdır. İlk kararlar: `PLAN.md`;
 Orkeflow tasarımı ve onaysız akış: `PLAN_orkeflow_otomatik.md`. Pzt+Per takvimi, saat kararı ve
-kalite skoru: `PLAN_paylasim_saatleri.md`.
+kalite skoru: `PLAN_paylasim_saatleri.md`. Günün tek haberi ve habere özgün görsel: `PLAN_gunun_haberi.md`.
 Yapay zeka talimatları `prompts/` klasöründedir; davranışı değiştirmek için oraları düzenle.
 
 ## Stack

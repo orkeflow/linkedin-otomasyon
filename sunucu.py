@@ -1,6 +1,6 @@
 """Tek kopyalı, kalıcı durumlu Railway çalışanı. Onay yok. Haftada iki post.
 
-AI hattı: Pazartesi ve Perşembe 08:00'de üretir; 10 üzerinden kalite skoru KALITE_ESIGI altındaysa
+AI hattı: Pazartesi ve Perşembe 08:00'de günün tek AI haberini ve ona özgün görseli üretir; 10 üzerinden kalite skoru KALITE_ESIGI altındaysa
 paylaşmaz; saati ADAY_SAATLER arasından araştırarak seçer, olmazsa PAYLASIM_SAATI.
 Müşteri içeriği hattı (Çarşamba, Cuma) 2026-11-25'ten beri SIRKET_MOD=kapali ile durur; kod duruyor.
 Açıkken Telegram'daki 'Paylaşma' düğmesi iptal eder, link ilk yoruma eklenir.
@@ -30,7 +30,7 @@ OKUMA_HATASI = 0
 
 
 class Kisisel:
-    """Kişisel profil: Pazartesi ve Perşembe haftanın AI gelişmeleri listesi."""
+    """Kişisel profil: Pazartesi ve Perşembe günün tek AI haberi, habere özgün görselle."""
     etiket = ""
     gunler = GUNLER
     onizleme_sart = False  # önizleme gitmese de paylaşır (eski davranış)
@@ -45,7 +45,7 @@ class Kisisel:
         return main.en_iyi_saat(gun)
 
     def uret(self, s):
-        k, post, gorsel, hatalar, skor = main.hazirla("liste")
+        k, post, gorsel, hatalar, skor = main.hazirla("tek")
         return k, post, gorsel, hatalar, {"skor": list(skor)} if skor else {}
 
     def onizle(self, s, gorsel):

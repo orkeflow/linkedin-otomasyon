@@ -63,11 +63,11 @@ class Temel(unittest.TestCase):
 
 
 class SunucuTest(Temel):
-    def test_kisisel_pazartesi_liste(self):
+    def test_kisisel_pazartesi_gunun_haberi(self):
         self.saat(an(16, 5, 1))
         with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))) as hazirla:
             w.adim(self.durum("uretim", "2026-11-16T08:30:00+03:00"))
-            hazirla.assert_called_with("liste")
+            hazirla.assert_called_with("tek")
 
     def test_takvim(self):
         pazar = an(8, 23)
@@ -532,7 +532,7 @@ class SaatVeSkorTest(unittest.TestCase):
             self.assertEqual(duz(ayni), ayni)
 
     def test_yazim_talimatlari_turkce_harfi_korur(self):
-        for ad in ("post_yazari", "insanlastir"):
+        for ad in ("post_yazari", "tek_haber", "insanlastir"):
             self.assertIn("ç, ğ, ı, İ, ö, ş, ü", w.main.config.prompt(ad))
 
     def test_skor_talimati_post_ve_haberi_icerir(self):
@@ -589,29 +589,180 @@ class KaliteTest(unittest.TestCase):
     def test_tek_haber_kalitesi(self):
         tek = ("OpenAI yeni bir model çıkardı.\n\nNe oldu?\nA oldu.\n\nNeden önemli?\nB.\n\n"
                "Siz deneyecek misiniz?\n\n#AI")
-        self.assertEqual(w.main.kalite_kontrol(tek, png(), "tek"), [])
-        self.assertTrue(w.main.kalite_kontrol(tek, png()))  # liste kuralı numaralı madde ister
-        self.assertEqual(w.main.kalite_kontrol(tek + "x" * 750, png(), "tek"), [])
-        self.assertTrue(w.main.kalite_kontrol(tek + "x" * 900, png(), "tek"))
-        self.assertTrue(w.main.kalite_kontrol(tek.replace("A oldu", "YZ oldu"), png(), "tek"))
-        self.assertTrue(w.main.kalite_kontrol(tek, png((512, 512)), "tek"))
+        logosuz = png(renk=(20, 60, 120))  # habere özgün görselde logo ve krem zemin yok
+        with patch.object(w.main, "gorsel_denetle", return_value=None) as denetle:
+            self.assertEqual(w.main.kalite_kontrol(tek, logosuz, "tek"), [])
+            self.assertEqual(w.main.kalite_kontrol(tek + "x" * 750, png(), "tek"), [])
+            self.assertEqual(denetle.call_count, 2)
+            self.assertTrue(w.main.kalite_kontrol(tek + "x" * 900, png(), "tek"))
+            self.assertTrue(w.main.kalite_kontrol(tek.replace("A oldu", "YZ oldu"), png(), "tek"))
+            self.assertTrue(w.main.kalite_kontrol(tek, png((512, 512)), "tek"))
+            self.assertEqual(w.main.kalite_kontrol(tek.replace("\n\n", " "), png(), "tek"), ["Post paragraflara bölünmemiş."])
+            self.assertEqual(denetle.call_count, 2)  # post ya da boyut kaldıysa görsele bakılmaz
+            self.assertTrue(w.main.kalite_kontrol(tek, png()))  # liste kuralı numaralı madde ister
+            self.assertEqual(w.main.kalite_kontrol(POST, png()), [])
+            self.assertEqual(denetle.call_count, 2)  # liste görseli bu denetime girmez
+        with patch.object(w.main, "gorsel_denetle", return_value="Görsel denetimi: Yazı var."):
+            self.assertEqual(w.main.kalite_kontrol(tek, logosuz, "tek"), ["Görsel denetimi: Yazı var."])
 
-    def test_tek_haber_talimatlari(self):
+    def test_liste_gorselinde_logo_denetimi_surer(self):
+        self.assertTrue(w.main.gorsel_hatasi(png(renk=(20, 60, 120))))
+        self.assertIsNone(w.main.gorsel_hatasi(png(renk=(20, 60, 120)), logolu=False))
+
+    def test_tek_haber_uretimi(self):
         istekler = []
 
         def sahte(model, metin):
             istekler.append(metin)
             return "post"
-        with patch.object(w.main, "haberleri_bul", return_value="1. X"), \
+        fikir = w.main.GorselFikri(tarz="kağıt kesme kolaj", ana_renk="yeşil", fikir="Tezgahta telefon.", talimat="A phone")
+        with patch.object(w.main, "gunun_haberleri", return_value="1. X") as ara, \
+                patch.object(w.main, "haberleri_bul") as haftalik, \
                 patch.object(w.main, "sohbet", side_effect=sahte), \
                 patch.object(w.main, "onceki_postlar", return_value="(yok)"), \
-                patch.object(w.main, "gorsel_ciz", return_value=png()), \
+                patch.object(w.main, "gorsel_fikri", return_value=fikir) as fikir_iste, \
+                patch.object(w.main, "ozgun_ciz", return_value=png()) as ciz, \
+                patch.object(w.main, "gorsel_ciz") as logolu_ciz, \
                 patch.object(w.main, "kaydet") as kaydet, patch.object(w.main, "log"):
-            w.main.uret("tek")
-        self.assertIn("TEK AI gelişmesini", istekler[0])
+            *_, talimat, _ = w.main.uret("tek")
+        ara.assert_called_once()
+        haftalik.assert_not_called()
+        logolu_ciz.assert_not_called()  # Orkeflow tuvali ve logosu kullanılmaz
+        fikir_iste.assert_called_once_with("post")
+        ciz.assert_called_once_with("A phone")
+        self.assertEqual(talimat, "A phone")
+        self.assertIn("TEK yapay zeka haberini", istekler[0])
         self.assertIn("LinkedIn postu yapay zeka ile yazıldı", istekler[1])  # humanizer adımı
-        self.assertIn("Haftanın Öne Çıkan AI Gelişmesi", istekler[2])
-        self.assertIn(("tur.txt", "tek"), [c.args[1:] for c in kaydet.call_args_list])
+        self.assertEqual(len(istekler), 2)
+        yazilan = [c.args[1:] for c in kaydet.call_args_list]
+        self.assertIn(("tur.txt", "tek"), yazilan)
+        self.assertIn(("gorsel_notu.txt", "kağıt kesme kolaj | yeşil | Tezgahta telefon."), yazilan)
+
+    def test_gorsel_talimati_orkeflow_tasarimini_kullanmaz(self):
+        metin = w.main.config.prompt("tek_haber_gorsel", POST="POSTMETNI", ONCEKI_GORSELLER="ESKINOTLAR")
+        self.assertIn("POSTMETNI", metin)
+        self.assertIn("ESKINOTLAR", metin)
+        for yok in ("#FF6A00", "#FAF7F2", "Bu Postta", "GORSEL_STIL", "{{"):
+            self.assertNotIn(yok, metin)
+        for var in ("hiçbir yazı", "logosu", "Bilgi kartı", "Turuncu ana renk olamaz"):
+            self.assertIn(var, metin)
+
+    def test_gorsel_fikri_onceki_notlari_gorur(self):
+        fikir = w.main.GorselFikri(tarz="risograf baskı", ana_renk="mor", fikir="Defter.", talimat="A notebook")
+        with patch.object(w.main, "onceki_gorseller", return_value="retro afiş | kırmızı | Koli."), \
+                patch.object(w.main.ai.beta.chat.completions, "parse") as parse, patch.object(w.main, "log"):
+            parse.return_value.choices[0].message.parsed = fikir
+            self.assertEqual(w.main.gorsel_fikri("POSTMETNI"), fikir)
+            istek = parse.call_args.kwargs["messages"][0]["content"]
+            self.assertIn("retro afiş | kırmızı | Koli.", istek)
+            self.assertIn("POSTMETNI", istek)
+            parse.return_value.choices[0].message.parsed = None
+            with self.assertRaises(ValueError):
+                w.main.gorsel_fikri("POSTMETNI")
+
+    def test_onceki_gorseller_son_altisi(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(w.main.config, "CIKTI", Path(tmp)):
+            self.assertEqual(w.main.onceki_gorseller(), "(yok)")
+            for i in range(1, 9):
+                k = Path(tmp) / f"2026-11-{i:02d}_0800"
+                k.mkdir()
+                (k / "gorsel_notu.txt").write_text(f"tarz{i} | renk{i} | fikir{i}", encoding="utf-8")
+            (Path(tmp) / "2026-11-09_0800").mkdir()  # notu olmayan eski liste üretimi
+            satirlar = w.main.onceki_gorseller().splitlines()
+        self.assertEqual(satirlar, [f"tarz{i} | renk{i} | fikir{i}" for i in range(3, 9)])
+
+    def test_ozgun_cizim_logosuz_bos_sayfadan(self):
+        import base64
+        with patch.object(w.main.ai.images, "generate") as uret, patch.object(w.main.ai.images, "edit") as duzenle:
+            uret.return_value.data[0].b64_json = base64.b64encode(png(renk=(1, 2, 3))).decode()
+            gorsel = w.main.ozgun_ciz("A phone")
+        duzenle.assert_not_called()
+        self.assertEqual(uret.call_args.kwargs["prompt"], "A phone")  # tuval eki yok
+        self.assertEqual(uret.call_args.kwargs["size"], "1536x1024")
+        self.assertEqual(Image.open(io.BytesIO(gorsel)).getpixel((40, 40)), (1, 2, 3))  # logo basılmadı
+
+    def denetim(self, **alanlar):
+        sonuc = w.main.GorselDenetim(**{**dict(gorulen="Tezgahta telefon.", yazi=False, logo=False, gercek_yuz=False,
+                                               haberle_ilgili=True, neden="Sorun yok."), **alanlar})
+        with patch.object(w.main.ai.beta.chat.completions, "parse") as parse, patch.object(w.main, "log"):
+            parse.return_value.choices[0].message.parsed = sonuc if alanlar.get("gorulen") != "YOK" else None
+            hata = w.main.gorsel_denetle(png(), "POSTMETNI")
+            icerik = parse.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("POSTMETNI", icerik[0]["text"])
+        self.assertTrue(icerik[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        return hata
+
+    def test_gorsel_denetimi(self):
+        self.assertIsNone(self.denetim())
+        self.assertEqual(self.denetim(yazi=True, neden="Ekranda kelime var."), "Görsel denetimi: Ekranda kelime var.")
+        self.assertTrue(self.denetim(logo=True, neden="Logo var."))
+        self.assertTrue(self.denetim(gercek_yuz=True, neden="Yüz var."))
+        self.assertTrue(self.denetim(haberle_ilgili=False, neden="Konu farklı."))
+        with self.assertRaises(ValueError):
+            self.denetim(gorulen="YOK")
+
+    def madde(self, i, gun_once):
+        from datetime import timedelta
+        tarih = (datetime.now().date() - timedelta(days=gun_once)).isoformat()
+        return f"{i}. Haber {i}\n   Date: {tarih}\n   Source: https://techcrunch.com/2026/11/10/haber-numara-{i}/"
+
+    def ara(self, cevap, **kw):
+        with patch.object(w.main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
+                patch.object(w.main, "perplexity_ara", return_value=cevap) as perplexity, \
+                patch.object(w.main, "openai_ara", return_value=""), \
+                patch.object(w.main, "tekrarlari_ayikla", side_effect=lambda h: h), \
+                patch.object(w.main, "kaydet"), patch.object(w.main, "log"):
+            return w.main.haberleri_bul(**kw), perplexity
+
+    def test_gunluk_arama_dunden_eskiyi_eler(self):
+        cevap = "\n".join([self.madde(1, 0), self.madde(2, 1), self.madde(3, 2)])
+        haberler, perplexity = self.ara(cevap, gun=1, hedef=2, istek_adi="gunun_arama")
+        self.assertEqual([m.splitlines()[0] for m in w.main.maddelere_bol(haberler)], ["1. Haber 1", "2. Haber 2"])
+        istek, yakinlik = perplexity.call_args.args
+        self.assertEqual(yakinlik, "day")
+        self.assertIn("single most important AI news of the day", istek)
+        self.assertNotIn("{{", istek)
+        haberler, perplexity = self.ara("\n".join(self.madde(i, 2) for i in range(1, 7)))
+        self.assertEqual(perplexity.call_args.args[1], "week")  # varsayılan: 7 gün, eski davranış
+        self.assertEqual(len(w.main.maddelere_bol(haberler)), 6)
+        self.assertIn("this week", perplexity.call_args.args[0])
+
+    def test_gunun_haberi_yoksa_uc_gune_genisler(self):
+        from datetime import date
+        persembe, pazartesi = date(2026, 11, 26), date(2026, 11, 30)
+        with patch.object(w.main, "haberleri_bul", side_effect=[RuntimeError, "1. X"]) as bul, \
+                patch.object(w.main, "log"):
+            self.assertEqual(w.main.gunun_haberleri(persembe), "1. X")
+        self.assertEqual([c.args for c in bul.call_args_list], [(1, 2, "gunun_arama"), (3, 2, "gunun_arama")])
+        with patch.object(w.main, "haberleri_bul", side_effect=RuntimeError) as bul, patch.object(w.main, "log"):
+            with self.assertRaises(RuntimeError):
+                w.main.gunun_haberleri(persembe)
+            self.assertEqual(bul.call_count, 2)
+        with patch.object(w.main, "haberleri_bul", return_value="1. Y") as bul:
+            self.assertEqual(w.main.gunun_haberleri(persembe), "1. Y")
+        bul.assert_called_once_with(1, 2, "gunun_arama")
+
+    def test_pazartesi_son_uc_gune_bakar(self):
+        from datetime import date
+        with patch.object(w.main, "haberleri_bul", return_value="1. Z") as bul:
+            self.assertEqual(w.main.gunun_haberleri(date(2026, 11, 30)), "1. Z")
+        bul.assert_called_once_with(3, 2, "gunun_arama")
+        with patch.object(w.main, "haberleri_bul", side_effect=RuntimeError) as bul, patch.object(w.main, "log"):
+            with self.assertRaises(RuntimeError):
+                w.main.gunun_haberleri(date(2026, 11, 30))
+            self.assertEqual(bul.call_count, 1)
+
+    def test_derleme_sayfasi_kaynak_sayilmaz(self):
+        bugun = datetime.now().date().isoformat()
+        ayni = "https://www.thedayafterai.com/haberler/yapay-zeka-haftalik-ozet-sayfasi?utm_source=openai"
+        metin = "\n".join([
+            self.madde(1, 0),
+            f"2. Derleme A\n   Date: {bugun}\n   Source: {ayni}",
+            f"3. Derleme B\n   Date: {bugun}\n   Source: {ayni}",
+            f"4. Gün sayfası\n   Date: {bugun}\n   Source: https://creati.ai/ai-news/2026-11-29/",
+            f"5. Haftalık\n   Date: {bugun}\n   Source: https://www.thedayafterai.com/weekly/all-2026-11-29"])
+        kalan = w.main.maddelere_bol(w.main.son_haftaya_suz(metin, datetime.now().date()))
+        self.assertEqual([m.splitlines()[0] for m in kalan], ["1. Haber 1"])
 
     def test_arastirma_ai_araclarini_ister_otomasyonu_dislar(self):
         metin = w.main.config.prompt("arastirma", TARIH="2026-11-20", BASLANGIC="2026-11-13")

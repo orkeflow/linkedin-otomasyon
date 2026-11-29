@@ -1,5 +1,7 @@
 # LinkedIn Otomasyonu: Pzt + Per AI haberleri, saat kararı otomasyonda, 10 üzerinden kalite skoru
 
+Post içeriği ve görsel PLAN_gunun_haberi.md ile değişti (2026-11-29).
+
 Tarih: 2026-11-25. Önceki plan `PLAN_orkeflow_otomatik.md`; bu dosya takvimi, saat seçimini ve
 paylaşım kapısını değiştirir.
 
