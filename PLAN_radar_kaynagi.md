@@ -957,3 +957,31 @@ Hata varsa türüne göre: `RuntimeError` anahtar ya da kota (Apify hesabına ba
 - Aynı çalışmada radarın birden çok kez okunması (Perşembe 1 gün, sonra 3 gün; kalite kontrolünden
   kalınca yeniden üretim) önbelleğe alınmaz: okuma başına yaklaşık 2 cent, en çok 4 okuma.
 - Paylaşım zincirlerinin (thread) devamı okunmaz; yalnız ilk paylaşım.
+
+## Sonuç (2026-11-29 akşam)
+
+Canlıda: GitHub main 664c287, Railway dağıtımı 950d2ae7. Kullanıcı "canlıya al" dedi; Pazartesi
+paylaşımını beklemeden alındı, bu yüzden ilk canlı radar çalışması 2026-11-30 Pazartesi 08:00.
+
+Bağımsız incelemeden sonra düzeltilenler (7130307):
+- Post kalite kontrolünden kalırsa ikinci üretim radarsızdır. Radar iki sıradan duyuruyla aramayı
+  atlatırsa yeniden üretim aynı paylaşımları okuyup o günü kaybettirirdi.
+- Paylaşımların çoğu okunamıyorsa radar boş dönmez, hata verir; her okuma kayda
+  `Radar: <N> paylaşım okundu (<M> hesap)` satırını bırakır.
+
+Bilerek olduğu gibi bırakılan: radar 2 haber bulunca arama çalışmaz, kapsam 13 hesaba daralır
+(kullanıcıya böyle anlatıldı ve onayladı). Seçenek: radar haber bulsa da aramayı her zaman çalıştırmak.
+
+Ertelenen küçük bulgular (istenirse ayrı iş):
+- 408/5xx ve zaman aşımında anahtar değişimi tutarsız; en kötü durumda bir radar okuması yaklaşık
+  11 dakika sürebilir (paylaşım saatini kaçırmaz).
+- `maxTotalChargeUsd` sınırının bu uçta geçerli olduğu doğrulanmadı; onsuz tavan `maxItems` = 130.
+- "ICYMI" ya da özet paylaşımı eski bir olayı yeni tarihle getirebilir; istek dosyasına dışlama eklenebilir.
+- `main._tarih` başlıktaki "Date <tarih>" kalıbını okuyup geçerli maddeyi düşürebilir (yalnız düşürür).
+- `_tek_satir` `HTTPS://`, `www.` ve `t.co/` biçimli adresleri temizlemiyor (kaynak olamaz, yazara ulaşır).
+- Tek bir kayıtta metin alanı dizge değilse tüm okuma hata verir (kayda geçer, arama çalışır).
+- `text`, `fullText`'ten önce okunuyor; uzun paylaşım kırpık gelebilir (doğrulanmadı).
+- Testlerde temel örnek `author.userName` kullanıyor (canlı ad `author.username`); 408 ve zaman aşımı
+  yolları kısmen testsiz.
+- `/photo/1` ile biten paylaşım adresi kaynak sayılmaz (bu kaynaktan gelmesi beklenmez).
+- Ham paylaşımlar `haberler.txt` yanına kaydedilmiyor (kaynak adresi `haberler.txt` içinde var).
