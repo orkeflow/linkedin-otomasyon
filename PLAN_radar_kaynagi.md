@@ -44,6 +44,22 @@ kaynak olur. Haber önce resmi hesaplardan aranır. Orada bir şey yoksa şimdik
    0,015 dolar eski fiyat). 13 hesap x 10 paylaşım = en çok 130 paylaşım, okuma başına yaklaşık 2
    cent. Ayda 9 çalışma, kalite kontrolünden kalıp yeniden üretme dahil 1 doların altında.
 
+## Uygulama sırasında değişenler (2026-11-29, gerçek denemeden)
+
+- **`maxItems` koşunun toplam sınırı çıktı, hesap başına değil.** İlk gerçek okumada 13 hesaptan yalnız
+  10 kayıt geldi (hepsi OpenAIDevs, 8'i retweet). Girdi şu oldu: `maxItemsPerTarget` = hesap başına 10,
+  `maxItems` = 130, `tweetTypes` ile retweet ve yanıtlar kaynakta elenir, `queryType` kaldırıldı (hesap
+  akışında yok sayılıyor). Aşağıdaki Görev 1 kodundaki girdi satırı bu nedenle geçersiz; doğrusu `radar.py`.
+- **Microsoft365 yerine MSFTCopilot.** Microsoft 365 hesabı Eylül 2026'da "sosyal kanallarımız Copilot ile
+  birleşiyor" diye duyurup susmuş; duyurular artık MSFTCopilot hesabında.
+- **Ölçülen:** 3 günlük okuma 2-8 saniye, 0,002 dolar; 14 günlük okuma (94 paylaşım) 10 saniye, 0,015 dolar.
+  Alan adları beklenen gibi (`author.username`, `createdAt` Twitter biçimi, `url`, `text`).
+- **İkinci anahtara geçiş gerçekte çalıştı:** ana Apify hesabının aylık 5 dolarlık payı dolmuştu (5,14 / 5,
+  dönem 2026-11-29'da yenileniyor); okumalar kendiliğinden yedek hesaptan (1,27 / 5) yapıldı.
+- **İki deneme:** (1) Pazar günü, dün + bugün penceresi: radar 0 haber, Perplexity 3 haber, post 8/10.
+  (2) Aynı gün, yalnız deneme için 6 günlük pencere: radar 3 haber (Copilot'a GPT-6.2, Google Chat toplantı
+  özeti, Claude eklentileri), arama çalışmadı, post 8/10.
+
 ## Global Constraints
 
 - Radar hiçbir koşulda paylaşımı durduramaz: `radar.py` içinden çıkan her hata `haberleri_bul`
