@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 import config
 import linkedin
+import radar
 import telegram_onay
 
 ai = OpenAI(api_key=config.OPENAI_API_KEY)
@@ -121,13 +122,18 @@ def openai_ara(istek: str) -> str:
                                tools=[{"type": "web_search_preview"}]).output_text
 
 
-def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "arastirma") -> str:
-    """Son `gun` günü Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar."""
+def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "arastirma",
+                  radar_acik: bool = False) -> str:
+    """Son `gun` günü Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar.
+    radar_acik ise önce resmi hesapların paylaşımlarına bakılır (radar.py); hedef dolmazsa ya da radar
+    hata verirse arama aynen devam eder."""
     bugun = date.today()
     baslangic = bugun - timedelta(days=gun)
     istek = config.prompt(istek_adi, TARIH=bugun.isoformat(), BASLANGIC=baslangic.isoformat())
     perplexity = lambda i: perplexity_ara(i, "day" if gun <= 1 else "week")
-    aramalar = ([("Perplexity", perplexity)] if config.PERPLEXITY_API_KEY else []) + [("OpenAI", openai_ara)] * 2
+    aramalar = (([("Radar", lambda _: radar.ara(baslangic, log))] if radar_acik and config.APIFY_KEYS else [])
+                + ([("Perplexity", perplexity)] if config.PERPLEXITY_API_KEY else [])
+                + [("OpenAI", openai_ara)] * 2)
     bulunan, gorulen = [], []
     for deneme, (ad, ara) in enumerate(aramalar, 1):
         ek = ("\n\nAlready found, do not repeat these events; find different ones:\n"
@@ -152,17 +158,18 @@ def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "aras
     return "\n\n".join(re.sub(r"^\s*\**\d+\.", f"{i}.", m, count=1) for i, m in enumerate(bulunan, 1))
 
 
-def gunun_haberleri(bugun: date | None = None) -> str:
-    """Dün ve bugün yayımlanan haberler; yoksa son 3 gün. Pazartesi doğrudan son 3 gün, çünkü hafta
-    sonu duyuru çıkmaz. Hiç haber yoksa hata verir, o gün paylaşım olmaz."""
+def gunun_haberleri(bugun: date | None = None, radar_acik: bool = True) -> str:
+    """Dün ve bugün yayımlanan haberler; yoksa son 3 gün. Önce resmi hesaplara (radar), sonra aramaya
+    bakılır. Pazartesi doğrudan son 3 gün, çünkü hafta sonu duyuru çıkmaz. Hiç haber yoksa hata verir,
+    o gün paylaşım olmaz."""
     ilk = 3 if (bugun or date.today()).weekday() == 0 else 1
     try:
-        return haberleri_bul(ilk, 2, "gunun_arama")
+        return haberleri_bul(ilk, 2, "gunun_arama", radar_acik=radar_acik)
     except RuntimeError:
         if ilk == 3:
             raise
         log("Dün ve bugün haber yok, son 3 güne bakılıyor")
-    return haberleri_bul(3, 2, "gunun_arama")
+    return haberleri_bul(3, 2, "gunun_arama", radar_acik=radar_acik)
 
 
 def _tarih(m: str) -> date | None:
@@ -609,7 +616,9 @@ def hazirla(tur: str = "tek"):
     """Üretir, biçimi denetler, 10 üzerinden puanlar; kalırsa bir kez baştan üretir.
     (klasor, post, gorsel, hatalar, skor) döner; skor (puan, gerekçe), biçim kaldıysa None."""
     for deneme in range(2):
-        klasor, haberler, post, _, gorsel = uret(tur)
+        # İkinci deneme radarsızdır: aynı paylaşımları yeniden okuyup aynı haberle yine kalmak yerine
+        # haberi aramayla bulur.
+        klasor, haberler, post, _, gorsel = uret(tur, radar_acik=deneme == 0)
         hatalar, skor = kalite_kontrol(post, gorsel, tur), None
         if not hatalar:
             skor = kalite_skoru(post, haberler)
@@ -620,14 +629,14 @@ def hazirla(tur: str = "tek"):
     return klasor, post, gorsel, hatalar, skor
 
 
-def uret(tur: str = "tek"):
+def uret(tur: str = "tek", radar_acik: bool = True):
     """tur 'tek': günün tek AI haberi, habere özgün görsel; 'liste': haftanın AI gelişmeleri,
     Orkeflow bilgi kartı (takvimde yok)."""
     tek = tur == "tek"
     klasor = config.CIKTI / datetime.now().strftime("%Y-%m-%d_%H%M")
 
     log("Günün AI haberleri aranıyor" if tek else "Haftanın AI haberleri aranıyor")
-    haberler = gunun_haberleri() if tek else haberleri_bul()
+    haberler = gunun_haberleri(radar_acik=radar_acik) if tek else haberleri_bul()
     kaydet(klasor, "haberler.txt", haberler)
 
     log("Post yazılıyor" + (" (tek haber)" if tek else ""))

@@ -12,6 +12,9 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 # Haber aramasında ana kaynak; yoksa ya da hata verirse OpenAI web araması kullanılır.
 PERPLEXITY_API_KEY = os.getenv("PERPLEXITY_API_KEY", "")
 PERPLEXITY_EFFORT = os.getenv("PERPLEXITY_EFFORT", "medium")
+# Radar (radar.py): resmi AI hesaplarının X paylaşımları Apify ile okunur. Anahtar yoksa radar
+# atlanır, haber yalnız aramayla bulunur. İkinci anahtar birincinin kotası dolarsa denenir.
+APIFY_KEYS = [k for k in (os.getenv("APIFY_API_KEY", ""), os.getenv("APIFY_API_KEY_2", "")) if k]
 TG_TOKEN = os.getenv("LINKEDIN_TG_BOT_TOKEN", "")
 TG_CHAT_ID = os.getenv("LINKEDIN_TG_CHAT_ID", "")
 LI_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "")
