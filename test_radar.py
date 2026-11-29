@@ -27,8 +27,11 @@ class ToplamaTest(unittest.TestCase):
                                      "tarih": date(2026, 11, 28), "begeni": 1200}])
         girdi = apify.call_args.args[0]
         self.assertEqual(girdi["twitterHandles"], radar.HESAPLAR)
-        self.assertEqual(girdi["queryType"], "Latest")
-        self.assertEqual(girdi["maxItems"], radar.HESAP_BASI)
+        # maxItems koşunun toplam sınırıdır; hesap başına sınır maxItemsPerTarget (2026-11-29 gerçek denemede
+        # maxItems=10 ile 13 hesaptan yalnız 10 kayıt geldi, 8'i retweet'ti).
+        self.assertEqual(girdi["maxItemsPerTarget"], radar.HESAP_BASI)
+        self.assertEqual(girdi["maxItems"], radar.HESAP_BASI * len(radar.HESAPLAR))
+        self.assertEqual(girdi["tweetTypes"], {"excludeReplies": True, "excludeRetweets": True})
         self.assertEqual(girdi["since"], "2026-11-27_00:00:00_UTC")
 
     def test_gurultu_atilir(self):

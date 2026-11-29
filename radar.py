@@ -24,7 +24,7 @@ HESAPLAR = [
     "AnthropicAI", "claudeai",
     "GoogleDeepMind", "GeminiApp", "OfficialLoganK", "sundarpichai",
     "AIatMeta",
-    "GoogleWorkspace", "Microsoft365", "WhatsApp",
+    "GoogleWorkspace", "MSFTCopilot", "WhatsApp",  # Microsoft 365 hesabı 2026-09'da Copilot hesabına taşındı
 ]
 AKTOR = "xquik~x-tweet-scraper"
 HESAP_BASI = 10  # hesap başına en yeni kaç paylaşım okunur (ücret paylaşım başınadır)
@@ -62,7 +62,11 @@ def tweetleri_topla(baslangic: date) -> list[dict]:
     """HESAPLAR'ın `baslangic` gününden (UTC 00:00) bugüne kendi paylaşımları; retweet ve yanıt atılır.
     Her kayıt: hesap, metin, url, tarih (UTC günü), begeni."""
     sinir = datetime.combine(baslangic, time.min, tzinfo=timezone.utc)
-    ham = _apify({"twitterHandles": HESAPLAR, "queryType": "Latest", "maxItems": HESAP_BASI,
+    # maxItems koşunun toplam sınırıdır, hesap başına sınır maxItemsPerTarget. Retweet ve yanıtlar kaynakta
+    # elenir: hem ücrete girmez hem hesabın payını doldurmaz.
+    ham = _apify({"twitterHandles": HESAPLAR, "maxItemsPerTarget": HESAP_BASI,
+                  "maxItems": HESAP_BASI * len(HESAPLAR),
+                  "tweetTypes": {"excludeReplies": True, "excludeRetweets": True},
                   "since": sinir.strftime("%Y-%m-%d_%H:%M:%S_UTC")})
     resmi = {h.lower() for h in HESAPLAR}
     tweetler, gorulen = [], set()
