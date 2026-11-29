@@ -1,6 +1,8 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
+
+import requests
 
 import main
 import radar
@@ -167,6 +169,80 @@ class SecimTest(unittest.TestCase):
         self.assertIn("TEK yapay zeka haberini", radar.config.prompt("tek_haber", TARIH="", HABERLER="", ONCEKI=""))
         self.assertIn("single most important AI news of the day",
                       radar.config.prompt("gunun_arama", TARIH="", BASLANGIC=""))
+
+
+def radar_maddesi(i):
+    return (f"{i}. Radar haberi {i}\n   Date: {date.today().isoformat()}\n   What happened: A.\n"
+            f"   Why it matters: B.\n   Source: https://x.com/OpenAI/status/199400000000000000{i}")
+
+
+ARAMA = "\n".join(f"{i}. Arama haberi {i}\n   Date: {date.today().isoformat()}\n"
+                  f"   Source: https://techcrunch.com/2026/11/29/arama-haberi-{i}/" for i in (1, 2))
+ARAMA_BASLIKLARI = ["1. Arama haberi 1", "2. Arama haberi 2"]
+
+
+class BaglantiTest(unittest.TestCase):
+    def bul(self, radar_cevabi, anahtarlar=("k",), tekrar=lambda h: h, **kw):
+        yan = (dict(side_effect=radar_cevabi) if isinstance(radar_cevabi, Exception)
+               else dict(return_value=radar_cevabi))
+        with patch.object(main.config, "APIFY_KEYS", list(anahtarlar)), \
+                patch.object(main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
+                patch.object(main.radar, "ara", **yan) as radar_ara, \
+                patch.object(main, "perplexity_ara", return_value=ARAMA) as perplexity, \
+                patch.object(main, "openai_ara", return_value=""), \
+                patch.object(main, "tekrarlari_ayikla", side_effect=tekrar), \
+                patch.object(main, "kaydet"), patch.object(main, "log") as log:
+            haberler = main.haberleri_bul(1, 2, "gunun_arama", **kw)
+        return [m.splitlines()[0] for m in main.maddelere_bol(haberler)], radar_ara, perplexity, log
+
+    def test_radar_yeterliyse_arama_yapilmaz(self):
+        basliklar, radar_ara, perplexity, _ = self.bul(
+            radar_maddesi(1) + "\n\n" + radar_maddesi(2), radar_acik=True)
+        self.assertEqual(basliklar, ["1. Radar haberi 1", "2. Radar haberi 2"])
+        radar_ara.assert_called_once_with(date.today() - timedelta(days=1))
+        perplexity.assert_not_called()
+
+    def test_radar_tek_haber_bulursa_arama_tamamlar(self):
+        basliklar, _, perplexity, _ = self.bul(radar_maddesi(1), radar_acik=True)
+        self.assertEqual(basliklar, ["1. Radar haberi 1", "2. Arama haberi 1", "3. Arama haberi 2"])
+        istek = perplexity.call_args.args[0]
+        self.assertIn("Already found", istek)
+        self.assertIn("Radar haberi 1", istek)
+
+    def test_radar_bossa_ya_da_hata_verirse_arama_calisir(self):
+        basliklar, _, perplexity, _ = self.bul("", radar_acik=True)
+        self.assertEqual(basliklar, ARAMA_BASLIKLARI)
+        perplexity.assert_called_once()
+        for hata in (RuntimeError("Apify cevap vermedi (HTTP 402)"), requests.Timeout(), ValueError("x")):
+            basliklar, _, perplexity, log = self.bul(hata, radar_acik=True)
+            self.assertEqual(basliklar, ARAMA_BASLIKLARI)
+            log.assert_any_call(f"Radar araması hata verdi: {type(hata).__name__}")
+
+    def test_daha_once_paylasilan_radar_haberi_elenir(self):
+        basliklar, _, perplexity, _ = self.bul(radar_maddesi(1), tekrar=lambda h: "" if "Radar" in h else h,
+                                               radar_acik=True)
+        self.assertEqual(basliklar, ARAMA_BASLIKLARI)
+        perplexity.assert_called_once()
+
+    def test_eski_tarihli_radar_haberi_elenir(self):
+        eski = radar_maddesi(1).replace(date.today().isoformat(), (date.today() - timedelta(days=5)).isoformat())
+        basliklar, _, _, _ = self.bul(eski, radar_acik=True)
+        self.assertEqual(basliklar, ARAMA_BASLIKLARI)
+
+    def test_anahtar_yoksa_radar_calismaz(self):
+        basliklar, radar_ara, _, _ = self.bul(radar_maddesi(1), anahtarlar=(), radar_acik=True)
+        radar_ara.assert_not_called()
+        self.assertEqual(basliklar, ARAMA_BASLIKLARI)
+
+    def test_haftalik_liste_radar_kullanmaz(self):
+        _, radar_ara, _, _ = self.bul(radar_maddesi(1))
+        radar_ara.assert_not_called()
+
+    def test_gunun_haberi_radari_acar(self):
+        with patch.object(main, "haberleri_bul", return_value="1. X") as bul:
+            main.gunun_haberleri(date(2026, 11, 26))
+            main.gunun_haberleri(date(2026, 11, 30))
+        self.assertEqual([c.kwargs for c in bul.call_args_list], [{"radar_acik": True}] * 2)
 
 
 if __name__ == "__main__":

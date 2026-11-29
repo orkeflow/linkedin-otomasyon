@@ -759,13 +759,13 @@ class KaliteTest(unittest.TestCase):
             self.assertEqual(bul.call_count, 2)
         with patch.object(w.main, "haberleri_bul", return_value="1. Y") as bul:
             self.assertEqual(w.main.gunun_haberleri(persembe), "1. Y")
-        bul.assert_called_once_with(1, 2, "gunun_arama")
+        bul.assert_called_once_with(1, 2, "gunun_arama", radar_acik=True)
 
     def test_pazartesi_son_uc_gune_bakar(self):
         from datetime import date
         with patch.object(w.main, "haberleri_bul", return_value="1. Z") as bul:
             self.assertEqual(w.main.gunun_haberleri(date(2026, 11, 30)), "1. Z")
-        bul.assert_called_once_with(3, 2, "gunun_arama")
+        bul.assert_called_once_with(3, 2, "gunun_arama", radar_acik=True)
         with patch.object(w.main, "haberleri_bul", side_effect=RuntimeError) as bul, patch.object(w.main, "log"):
             with self.assertRaises(RuntimeError):
                 w.main.gunun_haberleri(date(2026, 11, 30))

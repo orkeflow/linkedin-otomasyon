@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 import config
 import linkedin
+import radar
 import telegram_onay
 
 ai = OpenAI(api_key=config.OPENAI_API_KEY)
@@ -121,13 +122,18 @@ def openai_ara(istek: str) -> str:
                                tools=[{"type": "web_search_preview"}]).output_text
 
 
-def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "arastirma") -> str:
-    """Son `gun` günü Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar."""
+def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "arastirma",
+                  radar_acik: bool = False) -> str:
+    """Son `gun` günü Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar.
+    radar_acik ise önce resmi hesapların paylaşımlarına bakılır (radar.py); hedef dolmazsa ya da radar
+    hata verirse arama aynen devam eder."""
     bugun = date.today()
     baslangic = bugun - timedelta(days=gun)
     istek = config.prompt(istek_adi, TARIH=bugun.isoformat(), BASLANGIC=baslangic.isoformat())
     perplexity = lambda i: perplexity_ara(i, "day" if gun <= 1 else "week")
-    aramalar = ([("Perplexity", perplexity)] if config.PERPLEXITY_API_KEY else []) + [("OpenAI", openai_ara)] * 2
+    aramalar = (([("Radar", lambda _: radar.ara(baslangic))] if radar_acik and config.APIFY_KEYS else [])
+                + ([("Perplexity", perplexity)] if config.PERPLEXITY_API_KEY else [])
+                + [("OpenAI", openai_ara)] * 2)
     bulunan, gorulen = [], []
     for deneme, (ad, ara) in enumerate(aramalar, 1):
         ek = ("\n\nAlready found, do not repeat these events; find different ones:\n"
@@ -153,16 +159,17 @@ def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "aras
 
 
 def gunun_haberleri(bugun: date | None = None) -> str:
-    """Dün ve bugün yayımlanan haberler; yoksa son 3 gün. Pazartesi doğrudan son 3 gün, çünkü hafta
-    sonu duyuru çıkmaz. Hiç haber yoksa hata verir, o gün paylaşım olmaz."""
+    """Dün ve bugün yayımlanan haberler; yoksa son 3 gün. Önce resmi hesaplara (radar), sonra aramaya
+    bakılır. Pazartesi doğrudan son 3 gün, çünkü hafta sonu duyuru çıkmaz. Hiç haber yoksa hata verir,
+    o gün paylaşım olmaz."""
     ilk = 3 if (bugun or date.today()).weekday() == 0 else 1
     try:
-        return haberleri_bul(ilk, 2, "gunun_arama")
+        return haberleri_bul(ilk, 2, "gunun_arama", radar_acik=True)
     except RuntimeError:
         if ilk == 3:
             raise
         log("Dün ve bugün haber yok, son 3 güne bakılıyor")
-    return haberleri_bul(3, 2, "gunun_arama")
+    return haberleri_bul(3, 2, "gunun_arama", radar_acik=True)
 
 
 def _tarih(m: str) -> date | None:

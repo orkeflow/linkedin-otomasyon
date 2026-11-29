@@ -116,3 +116,19 @@ Canlıda `sunucu.py` çalışır. Yerel `main.py` düz çalıştırılırsa onay
 
 Paylaşılan postlar `cikti/paylasilanlar.json` dosyasına yazılır. Yeni post yazılmadan önce son 14 günde
 anlatılmış haberler listeden çıkarılır; aynı haber iki kez paylaşılmaz.
+
+## Radar: haberin ilk kaynağı (2026-11-29 kullanıcı kararı, ayrıntı `PLAN_radar_kaynagi.md`)
+
+Günün haberi önce AI şirketlerinin kendi X hesaplarında aranır (`radar.py`, hesaplar `radar.HESAPLAR`;
+haber derleyen hesap yoktur). Paylaşımlar Apify `xquik/x-tweet-scraper` ile okunur, `MODEL_YAZAR`
+`prompts/13_radar_ozet.md` ölçütüyle işletme sahibini ilgilendiren duyuruları seçer. Çıktı arama
+çıktısıyla aynı biçimdedir; kaynak adresi ve tarih modelden değil paylaşımın kendisinden gelir.
+
+Sıra: Radar > Perplexity > OpenAI (`main.haberleri_bul`, yalnız `radar_acik=True` iken; haftalık liste
+ve müşteri hattı radar kullanmaz). Radar 2 güncel ve daha önce paylaşılmamış haber bulursa arama
+yapılmaz; azını bulursa arama tamamlar; hata verirse kayda `Radar araması hata verdi: <tür>` yazılır
+ve arama çalışır, paylaşım durmaz.
+
+Kapatmak için sunucudan `APIFY_API_KEY` ve `APIFY_API_KEY_2` değişkenlerini kaldırmak yeter.
+Ücret: paylaşım başına 0,00015 dolar (2026-11-29), okuma başına en çok 130 paylaşım; tek okuma
+`radar.UST_SINIR_USD` (0,25 dolar) ile sınırlıdır. Elle bakmak için: `python radar.py 3`.
