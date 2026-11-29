@@ -82,3 +82,65 @@ def tweetleri_topla(baslangic: date) -> list[dict]:
         tweetler.append({"hesap": hesap, "metin": metin, "url": url,
                          "tarih": an.astimezone(timezone.utc).date(), "begeni": t.get("likeCount") or 0})
     return tweetler
+
+
+class Haber(BaseModel):
+    tweet_no: int
+    baslik: str
+    ne_oldu: str
+    neden_onemli: str
+
+
+class Secim(BaseModel):
+    haberler: list[Haber]
+
+
+EN_COK = 3
+
+
+def _tek_satir(metin: str) -> str:
+    """Model çıktısını tek satıra indirir, adresleri atar: maddenin tek adresi kaynak satırındaki olmalı
+    ve satır başı yeni bir numaralı madde gibi okunmamalı (main.maddelere_bol, main._kaynak)."""
+    return " ".join(re.sub(r"https?://\S+", "", metin).split())
+
+
+def haberlere_cevir(tweetler: list[dict]) -> str:
+    """Paylaşımlardan işletme sahibini ilgilendiren duyuruları seçtirir, arama çıktısıyla aynı biçimde
+    döner. Kaynak adresi ve tarih modelden değil paylaşımın kendisinden alınır; model yalnız numara verir."""
+    if not tweetler:
+        return ""
+    liste = "\n\n".join(f"[{i}] @{t['hesap']} | {t['tarih'].isoformat()} | {t['begeni']} likes\n{t['metin']}"
+                        for i, t in enumerate(tweetler, 1))
+    cevap = ai.beta.chat.completions.parse(
+        model=config.MODEL_YAZAR, response_format=Secim,
+        messages=[{"role": "user", "content": config.prompt("radar_ozet", TWEETLER=liste)}])
+    secim = cevap.choices[0].message.parsed
+    if secim is None:
+        raise ValueError("Radar seçimi okunamadı")
+    maddeler, kullanilan = [], set()
+    for h in secim.haberler:
+        baslik, ne_oldu, neden = _tek_satir(h.baslik), _tek_satir(h.ne_oldu), _tek_satir(h.neden_onemli)
+        if not 1 <= h.tweet_no <= len(tweetler) or h.tweet_no in kullanilan or not (baslik and ne_oldu):
+            continue
+        kullanilan.add(h.tweet_no)
+        t = tweetler[h.tweet_no - 1]
+        maddeler.append(f"{len(maddeler) + 1}. {baslik}\n   Date: {t['tarih'].isoformat()}\n"
+                        f"   What happened: {ne_oldu}\n   Why it matters: {neden}\n   Source: {t['url']}")
+        if len(maddeler) == EN_COK:
+            break
+    return "\n\n".join(maddeler)
+
+
+def ara(baslangic: date) -> str:
+    """`baslangic` gününden beri resmi hesaplarda duyurulan haberler; yoksa boş metin."""
+    return haberlere_cevir(tweetleri_topla(baslangic))
+
+
+if __name__ == "__main__":
+    import sys
+    from collections import Counter
+
+    gun = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+    bulunan = tweetleri_topla(date.today() - timedelta(days=gun))
+    print(f"Son {gun} gün: {len(bulunan)} paylaşım", dict(Counter(t["hesap"] for t in bulunan)))
+    print(haberlere_cevir(bulunan) or "(haber yok)")
