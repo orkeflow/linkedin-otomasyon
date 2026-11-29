@@ -69,6 +69,12 @@ class SunucuTest(Temel):
             w.adim(self.durum("uretim", "2026-11-16T08:30:00+03:00"))
             hazirla.assert_called_with("tek")
 
+    def test_kisisel_persembe_tek_haber(self):
+        self.saat(an(19, 8, 1))
+        with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))) as hazirla:
+            w.adim(self.durum("uretim", "2026-11-19T13:00:00+03:00"))
+            hazirla.assert_called_with("tek")
+
     def test_takvim(self):
         pazar = an(8, 23)
         self.assertEqual(w.sonraki(pazar).isoformat(), "2026-11-09T08:00:00+03:00")
@@ -575,7 +581,7 @@ class KaliteTest(unittest.TestCase):
 
     def test_her_kural_ayri_yakalanir(self):
         self.assertTrue(self.hatalar(""))
-        self.assertTrue(self.hatalar(POST + "x" * 700))
+        self.assertTrue(self.hatalar(POST + "x" * 1300))
         self.assertTrue(self.hatalar(POST.replace("3️⃣ C oldu.", "")))
         self.assertTrue(self.hatalar(POST.replace("3 gelişme", "5 gelişme")))
         self.assertTrue(self.hatalar(POST.replace("A oldu", "YZ oldu")))
@@ -586,15 +592,28 @@ class KaliteTest(unittest.TestCase):
         w.main.gecmise_ekle(POST)
         self.assertTrue(self.hatalar())
 
+    def test_serbest_giris_sayisi_madde_sayilmaz(self):
+        # Yeni giriş somut bir sonuç söyler; içindeki sayı madde sayısıyla karşılaştırılmaz.
+        post = POST.replace("Bu hafta AI tarafında öne çıkan 3 gelişme:",
+                            "Sesli siparişi 2 dakikada yazıya çevirmek artık mümkün.")
+        self.assertEqual(self.hatalar(post), [])
+
+    def test_ayni_giris_tekrarlanmaz(self):
+        w.main.gecmise_ekle(POST)
+        baska = POST.replace("A oldu", "D oldu")
+        self.assertIn("Giriş satırı", " ".join(self.hatalar(baska)))
+        farkli = baska.replace("Bu hafta AI tarafında", "Bu hafta işletmeler için")
+        self.assertEqual(self.hatalar(farkli), [])
+
     def test_tek_haber_kalitesi(self):
         tek = ("OpenAI yeni bir model çıkardı.\n\nNe oldu?\nA oldu.\n\nNeden önemli?\nB.\n\n"
                "Siz deneyecek misiniz?\n\n#AI")
         logosuz = png(renk=(20, 60, 120))  # habere özgün görselde logo ve krem zemin yok
         with patch.object(w.main, "gorsel_denetle", return_value=None) as denetle:
             self.assertEqual(w.main.kalite_kontrol(tek, logosuz, "tek"), [])
-            self.assertEqual(w.main.kalite_kontrol(tek + "x" * 750, png(), "tek"), [])
+            self.assertEqual(w.main.kalite_kontrol(tek + "x" * 1100, png(), "tek"), [])
             self.assertEqual(denetle.call_count, 2)
-            self.assertTrue(w.main.kalite_kontrol(tek + "x" * 900, png(), "tek"))
+            self.assertTrue(w.main.kalite_kontrol(tek + "x" * 1300, png(), "tek"))
             self.assertTrue(w.main.kalite_kontrol(tek.replace("A oldu", "YZ oldu"), png(), "tek"))
             self.assertTrue(w.main.kalite_kontrol(tek, png((512, 512)), "tek"))
             self.assertEqual(w.main.kalite_kontrol(tek.replace("\n\n", " "), png(), "tek"), ["Post paragraflara bölünmemiş."])

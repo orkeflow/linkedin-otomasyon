@@ -36,6 +36,11 @@ değiştirir. Takvim, saat seçimi ve kalite kapısı aynen kalır.
   başka tonu da tekrar sayılır. Bir denemede görsel turuncu + krem çıktı ve Orkeflow'u çağrıştırdı.
 - Görsel fikrini `MODEL_YAZAR` yazar (`MODEL_KUCUK` değil); fikir bu işin özü.
 - Görsel denetimi yalnız post biçim denetiminden geçtiyse çalışır.
+- **27 Kasım erişim değişiklikleriyle birleştirildi** (GitHub'da olup bilgisayarda olmayan a3acf77 ve
+  7755dee): 2 satırlık somut giriş, 900-1200 karakter, "Benim görüşüm", somut kapanış sorusu, aynı
+  girişin 14 günde tekrar edilmemesi, sıkı puanlama ve uzun Telegram önizlemesi aynen duruyor. Tek
+  haber postunun yapısı o sürümden alındı; bu plandaki 850 karakterlik 5 paragraf yapısı geçersiz.
+  `main.GUN_TURU` iki günü de `tek` yapar.
 
 ## Şimdiki durum
 

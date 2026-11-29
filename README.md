@@ -31,9 +31,12 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 
 Tek hat çalışır, **kişisel profile** paylaşır. Haftada iki post: Pazartesi ve Perşembe
 (2026-11-25 kullanıcı kararı; ayrıntı `PLAN_paylasim_saatleri.md`).
-**AI hattı**: Pazartesi ve Perşembe günün tek AI haberi ve o habere özgün görsel (okur KOBİ sahibi;
-2026-11-29 kullanıcı kararı, ayrıntı `PLAN_gunun_haberi.md`). (Eski haftalık liste postu ve Orkeflow
-bilgi kartı, `--liste`, kodda duruyor ama takvimde yok.)
+**AI hattı** (okur KOBİ sahibi): Pazartesi ve Perşembe günün tek AI haberi ve o habere özgün görsel
+(2026-11-29 kullanıcı kararı, ayrıntı `PLAN_gunun_haberi.md`; hangi gün hangi biçim: `main.GUN_TURU`).
+Eski haftalık liste postu ve Orkeflow bilgi kartı, `--liste`, kodda duruyor ama takvimde yok.
+2026-11-27'den beri: girişi her post farklı ve somut bir sonuçla başlar (aynı giriş 14 gün içinde
+tekrar edilemez), postlar 900-1200 karakter ve yazarın kısa görüşünü içerir (uydurma deneyim yasak),
+sınır 1300. Telegram önizlemesi uzun postu ayrı mesajla gönderir.
 **Müşteri içeriği hattı 2026-11-25'ten beri kapalı** (`SIRKET_MOD=kapali`; blog tanıtımı ve Sipariş
 Asistanı durdu). Kod duruyor, açılırsa şöyle çalışır. `sirket.py` (ad ilk tasarımdaki şirket sayfasından kalma): her Cuma
 WhatsApp Sipariş Asistanı; Çarşamba orkeflow.com blogunda son 14 günde yayınlanmış ve henüz tanıtılmamış
@@ -57,7 +60,8 @@ Pazartesi ve Perşembe 08:00'de dün ve bugün yayımlanan AI haberlerini web'de
 gün, çünkü hafta sonu duyuru çıkmaz; haber yoksa son 3 güne genişler, yine yoksa o gün paylaşım
 olmaz; `main.gunun_haberleri`, `prompts/12_gunun_arama.md`). Aynı sayfayı kaynak gösteren maddeler ve
 gün derleme sayfaları haber sayılmaz. İşletme sahibine en çok dokunan TEK haberi anlatan postu yazar
-(`prompts/2b_tek_haber.md`: 5 kısa paragraf, en çok 850 karakter) ve o habere özgün yatay 1536x1024
+(`prompts/2b_tek_haber.md`: 2 satırlık somut giriş, ne oldu, işletme için anlamı, yazarın görüşü,
+tek adım, kapanış sorusu; 900-1200 karakter) ve o habere özgün yatay 1536x1024
 bir görsel çizer. Görselde Orkeflow tasarımı yoktur: logo, krem zemin, turuncu ana renk, bilgi kartı
 düzeni ve yazı kullanılmaz. Art direktör talimatı (`prompts/3b_tek_haber_gorsel.md`,
 `main.gorsel_fikri`) haberin konusundan tek bir sahne, sekiz tarzdan biri ve bir renk paleti seçer;

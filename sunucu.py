@@ -45,7 +45,7 @@ class Kisisel:
         return main.en_iyi_saat(gun)
 
     def uret(self, s):
-        k, post, gorsel, hatalar, skor = main.hazirla("tek")
+        k, post, gorsel, hatalar, skor = main.hazirla(main.gune_gore_tur(datetime.fromisoformat(s["paylasim"]).date()))
         return k, post, gorsel, hatalar, {"skor": list(skor)} if skor else {}
 
     def onizle(self, s, gorsel):
@@ -78,6 +78,7 @@ class Kisisel:
 
     def paylasildi(self):
         return "LinkedIn'de paylaşıldı ✅"
+
 
 
 class Sirket(Kisisel):
