@@ -54,6 +54,23 @@ class ToplamaTest(unittest.TestCase):
                           date(2026, 11, 28)))
 
 
+    def test_alan_adlari_degisirse_sessizce_bos_donmez(self):
+        # Kayıtlar paylaşım ama yazar, adres ve tarih alanları tanınmıyor: "bugün haber yok" gibi görünmemeli.
+        degismis = {"type": "tweet", "text": "We are launching X.", "tweetUrl": "https://x.com/OpenAI/status/1",
+                    "user": {"handle": "OpenAI"}, "postedAt": "2026-11-28"}
+        with self.assertRaises(RuntimeError) as hata:
+            self.topla([dict(degismis) for _ in range(5)] + [tweet()])
+        self.assertIn("5/6", str(hata.exception))
+
+    def test_liste_olmayan_cevap_hata_verir(self):
+        with self.assertRaises(RuntimeError):
+            self.topla({"error": {"type": "x"}})
+
+    def test_sakin_gun_hata_degildir(self):
+        self.assertEqual(self.topla([])[0], [])
+        self.assertEqual(self.topla([tweet(isRetweet=True), tweet(createdAt="Thu Nov 26 23:59:59 +0000 2026")])[0], [])
+
+
 class ApifyTest(unittest.TestCase):
     def cevap(self, kod, veri=None):
         r = MagicMock(ok=kod < 400, status_code=kod)
@@ -156,11 +173,14 @@ class SecimTest(unittest.TestCase):
             self.cevir(None)
 
     def test_ara_toplar_ve_cevirir(self):
+        kayit = MagicMock()
         with patch.object(radar, "tweetleri_topla", return_value=self.TWEETLER) as topla, \
                 patch.object(radar, "haberlere_cevir", return_value="1. X") as cevir:
-            self.assertEqual(radar.ara(date(2026, 11, 27)), "1. X")
+            self.assertEqual(radar.ara(date(2026, 11, 27), kayit), "1. X")
         topla.assert_called_once_with(date(2026, 11, 27))
         cevir.assert_called_once_with(self.TWEETLER)
+        # Kaç paylaşım okunduğu kayda düşer: "haber yok" ile "hiçbir şey okunamadı" ayırt edilsin.
+        kayit.assert_called_once_with("Radar: 2 paylaşım okundu (2 hesap)")
 
     def test_istek_dosyasi(self):
         metin = radar.config.prompt("radar_ozet", TWEETLER="PAYLASIMLAR")
@@ -199,10 +219,10 @@ class BaglantiTest(unittest.TestCase):
         return [m.splitlines()[0] for m in main.maddelere_bol(haberler)], radar_ara, perplexity, log
 
     def test_radar_yeterliyse_arama_yapilmaz(self):
-        basliklar, radar_ara, perplexity, _ = self.bul(
+        basliklar, radar_ara, perplexity, log = self.bul(
             radar_maddesi(1) + "\n\n" + radar_maddesi(2), radar_acik=True)
         self.assertEqual(basliklar, ["1. Radar haberi 1", "2. Radar haberi 2"])
-        radar_ara.assert_called_once_with(date.today() - timedelta(days=1))
+        radar_ara.assert_called_once_with(date.today() - timedelta(days=1), log)
         perplexity.assert_not_called()
 
     def test_radar_tek_haber_bulursa_arama_tamamlar(self):
@@ -246,6 +266,29 @@ class BaglantiTest(unittest.TestCase):
             main.gunun_haberleri(date(2026, 11, 26))
             main.gunun_haberleri(date(2026, 11, 30))
         self.assertEqual([c.kwargs for c in bul.call_args_list], [{"radar_acik": True}] * 2)
+
+    def test_gunun_haberi_radarsiz_da_aranabilir(self):
+        with patch.object(main, "haberleri_bul", return_value="1. X") as bul:
+            main.gunun_haberleri(date(2026, 11, 30), radar_acik=False)
+        bul.assert_called_once_with(3, 2, "gunun_arama", radar_acik=False)
+
+
+class YenidenUretimTest(unittest.TestCase):
+    def test_kalan_post_ikinci_denemede_radarsiz_uretilir(self):
+        # Radar iki sıradan duyuru bulup aramayı atlatırsa post puandan kalır; ikinci deneme aynı
+        # paylaşımları yeniden okumamalı, haberi aramayla bulmalı. Yoksa o gün paylaşım çıkmaz.
+        with patch.object(main, "uret", return_value=("klasor", "haberler", "post", "talimat", b"g")) as uret,                 patch.object(main, "kalite_kontrol", return_value=[]),                 patch.object(main, "kalite_skoru", side_effect=[(5, "sıradan duyuru"), (8, "iyi")]),                 patch.object(main, "log"):
+            *_, hatalar, skor = main.hazirla("tek")
+        self.assertEqual([(c.args, c.kwargs) for c in uret.call_args_list],
+                         [(("tek",), {"radar_acik": True}), (("tek",), {"radar_acik": False})])
+        self.assertEqual((hatalar, skor), ([], (8, "iyi")))
+
+    def test_uret_radar_kararini_aramaya_tasir(self):
+        fikir = main.GorselFikri(tarz="t", ana_renk="r", fikir="f", talimat="A")
+        with patch.object(main, "gunun_haberleri", return_value="1. X") as ara,                 patch.object(main, "sohbet", return_value="post"),                 patch.object(main, "onceki_postlar", return_value="(yok)"),                 patch.object(main, "gorsel_fikri", return_value=fikir),                 patch.object(main, "ozgun_ciz", return_value=b"png"),                 patch.object(main, "kaydet"), patch.object(main, "log"):
+            main.uret("tek", radar_acik=False)
+            main.uret("tek")
+        self.assertEqual([c.kwargs for c in ara.call_args_list], [{"radar_acik": False}, {"radar_acik": True}])
 
 
 if __name__ == "__main__":

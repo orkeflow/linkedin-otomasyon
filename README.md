@@ -129,6 +129,10 @@ ve müşteri hattı radar kullanmaz). Radar 2 güncel ve daha önce paylaşılma
 yapılmaz; azını bulursa arama tamamlar; hata verirse kayda `Radar araması hata verdi: <tür>` yazılır
 ve arama çalışır, paylaşım durmaz.
 
+Post kalite kontrolünden kalırsa ikinci üretim radarsızdır (`main.hazirla`): aynı paylaşımlar yeniden
+okunmaz, haber aramayla bulunur. Kayıtta her okuma `Radar: <N> paylaşım okundu (<M> hesap)` satırını
+bırakır; paylaşımların çoğu okunamıyorsa (kaynak alan adlarını değiştirdiyse) radar boş dönmez, hata verir.
+
 Kapatmak için sunucudan `APIFY_API_KEY` ve `APIFY_API_KEY_2` değişkenlerini kaldırmak yeter.
 Ücret: paylaşım başına 0,00015 dolar (2026-11-29), okuma başına en çok 130 paylaşım; tek okuma
 `radar.UST_SINIR_USD` (0,25 dolar) ile sınırlıdır. Elle bakmak için: `python radar.py 3`.

@@ -68,8 +68,11 @@ def tweetleri_topla(baslangic: date) -> list[dict]:
                   "maxItems": HESAP_BASI * len(HESAPLAR),
                   "tweetTypes": {"excludeReplies": True, "excludeRetweets": True},
                   "since": sinir.strftime("%Y-%m-%d_%H:%M:%S_UTC")})
+    if not isinstance(ham, list):
+        raise RuntimeError("Apify beklenmeyen bir cevap döndü")
     resmi = {h.lower() for h in HESAPLAR}
     tweetler, gorulen = [], set()
+    aday = okunamayan = 0
     for t in ham:
         if not isinstance(t, dict) or t.get("type") == "error" or t.get("noResults") \
                 or t.get("isRetweet") or t.get("isReply"):
@@ -79,12 +82,21 @@ def tweetleri_topla(baslangic: date) -> list[dict]:
         metin = (t.get("text") or t.get("fullText") or "").strip()
         url = t.get("url") or t.get("twitterUrl") or ""
         an = _an(t.get("createdAt") or t.get("created_at"))
-        if hesap.lower() not in resmi or not metin or not url.startswith("https://") or url in gorulen \
-                or not an or an < sinir:
+        if not (t.get("type") == "tweet" or metin or yazar):
+            continue  # paylaşım değil (ör. kaynağın durum satırı)
+        aday += 1
+        if not (hesap and metin and url.startswith("https://") and an):
+            okunamayan += 1
+            continue
+        if hesap.lower() not in resmi or url in gorulen or an < sinir:
             continue
         gorulen.add(url)
         tweetler.append({"hesap": hesap, "metin": metin, "url": url,
                          "tarih": an.astimezone(timezone.utc).date(), "begeni": t.get("likeCount") or 0})
+    # Paylaşımların çoğu okunamıyorsa kaynak alan adlarını değiştirmiştir. Boş liste dönmek bunu
+    # "bugün haber yok" gibi gösterirdi; hata kayda düşer ve arama çalışır.
+    if okunamayan * 2 > aday:
+        raise RuntimeError(f"Radar kayıtları okunamadı ({okunamayan}/{aday}); alan adları değişmiş olabilir")
     return tweetler
 
 
@@ -135,9 +147,12 @@ def haberlere_cevir(tweetler: list[dict]) -> str:
     return "\n\n".join(maddeler)
 
 
-def ara(baslangic: date) -> str:
-    """`baslangic` gününden beri resmi hesaplarda duyurulan haberler; yoksa boş metin."""
-    return haberlere_cevir(tweetleri_topla(baslangic))
+def ara(baslangic: date, log=print) -> str:
+    """`baslangic` gününden beri resmi hesaplarda duyurulan haberler; yoksa boş metin. Kaç paylaşım
+    okunduğunu `log` ile bildirir: "haber yok" ile "hiçbir şey okunamadı" kayıtta ayırt edilsin."""
+    tweetler = tweetleri_topla(baslangic)
+    log(f"Radar: {len(tweetler)} paylaşım okundu ({len({t['hesap'] for t in tweetler})} hesap)")
+    return haberlere_cevir(tweetler)
 
 
 if __name__ == "__main__":
