@@ -10,7 +10,7 @@ Bu posta özel, hepsi zorunlu:
 - Yalnız kalıp bulduğun cümleleri değiştir. Kalıp olmayan cümle kelimesi kelimesine aynen kalsın. Hiç kalıp yoksa postu aynen döndür.
 - Numaralı bir liste varsa listeyi tanıtan giriş satırı ve madde sayısı aynen kalsın; numaralı haber listesi zorlama üçlü sayılmaz.
 - Değiştirdiğin cümledeki her ayrıntı (kim, ne, kimin için) yeni cümlede de bulunsun.
-- Biçimi koru: paragraf ve madde düzeni, numaralar, boş satırlar, madde işaretleri ve emojiler, sondaki hashtag'ler, "ilk yorumda" diyen cümle, okura sorulan kapanış sorusu (bu soru kalıp sayılmaz, silinmez). Yalnız cümleleri düzelt.
+- Biçimi koru: "Ne oldu?", "İşletmeniz için ne demek?", "Benim görüşüm:" gibi bölüm başlıkları (başlık ve altındaki görüş silinmez, kalıp sayılmaz), paragraf ve madde düzeni, numaralar, boş satırlar, madde işaretleri ve emojiler, sondaki hashtag'ler, "ilk yorumda" diyen cümle, okura sorulan kapanış sorusu (bu soru kalıp sayılmaz, silinmez). Yalnız cümleleri düzelt.
 - Haber ya da konu adlarını, şirket ve ürün adlarını, tarihleri ve sayıları aynen koru. Postta olmayan rakam, fiyat, yüzde, müşteri adı ya da link ekleme. Link ya da site adresi yazma.
 - "YZ" yazma. Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru yaz; yalnız şapkalı harf (â, î, û) kullanma: "hala", "kar" yaz. Okura "siz" diye hitap ediliyorsa öyle kalsın.
 - Post {{SINIR}} karakteri geçmesin.

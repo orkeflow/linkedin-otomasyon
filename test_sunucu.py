@@ -69,11 +69,11 @@ class SunucuTest(Temel):
             w.adim(self.durum("uretim", "2026-11-16T08:30:00+03:00"))
             hazirla.assert_called_with("tek")
 
-    def test_kisisel_persembe_tek_haber(self):
+    def test_kisisel_persembe_model_ozeti(self):
         self.saat(an(19, 8, 1))
         with patch.object(w.main, "hazirla", return_value=(self.root, POST, png(), [], (8, "iyi"))) as hazirla:
             w.adim(self.durum("uretim", "2026-11-19T13:00:00+03:00"))
-            hazirla.assert_called_with("tek")
+            hazirla.assert_called_with("model")
 
     def test_takvim(self):
         pazar = an(8, 23)
@@ -538,7 +538,8 @@ class SaatVeSkorTest(unittest.TestCase):
             self.assertEqual(duz(ayni), ayni)
 
     def test_yazim_talimatlari_turkce_harfi_korur(self):
-        for ad in ("post_yazari", "tek_haber", "insanlastir"):
+        self.assertIn("Benim görüşüm:", w.main.config.prompt("insanlastir"))  # başlık elden geçirmede silinmez
+        for ad in ("post_yazari", "tek_haber", "model_ozeti", "insanlastir"):
             self.assertIn("ç, ğ, ı, İ, ö, ş, ü", w.main.config.prompt(ad))
 
     def test_skor_talimati_post_ve_haberi_icerir(self):
@@ -701,7 +702,7 @@ class KaliteTest(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(gorsel)).getpixel((40, 40)), (1, 2, 3))  # logo basılmadı
 
     def denetim(self, **alanlar):
-        sonuc = w.main.GorselDenetim(**{**dict(gorulen="Tezgahta telefon.", yazi=False, logo=False, gercek_yuz=False,
+        sonuc = w.main.GorselDenetim(**{**dict(gorulen="Tezgahta telefon.", yazi=False, logo=False, klise=False, gercek_yuz=False,
                                                haberle_ilgili=True, neden="Sorun yok."), **alanlar})
         with patch.object(w.main.ai.beta.chat.completions, "parse") as parse, patch.object(w.main, "log"):
             parse.return_value.choices[0].message.parsed = sonuc if alanlar.get("gorulen") != "YOK" else None
@@ -715,6 +716,7 @@ class KaliteTest(unittest.TestCase):
         self.assertIsNone(self.denetim())
         self.assertEqual(self.denetim(yazi=True, neden="Ekranda kelime var."), "Görsel denetimi: Ekranda kelime var.")
         self.assertTrue(self.denetim(logo=True, neden="Logo var."))
+        self.assertTrue(self.denetim(klise=True, neden="Parlayan küre var."))
         self.assertTrue(self.denetim(gercek_yuz=True, neden="Yüz var."))
         self.assertTrue(self.denetim(haberle_ilgili=False, neden="Konu farklı."))
         with self.assertRaises(ValueError):
@@ -745,6 +747,66 @@ class KaliteTest(unittest.TestCase):
         self.assertEqual(perplexity.call_args.args[1], "week")  # varsayılan: 7 gün, eski davranış
         self.assertEqual(len(w.main.maddelere_bol(haberler)), 6)
         self.assertIn("this week", perplexity.call_args.args[0])
+
+    def test_model_haberleri_yedi_gune_bakar(self):
+        with patch.object(w.main, "haberleri_bul", return_value="1. Claude (Anthropic): X") as bul:
+            self.assertEqual(w.main.model_haberleri(), "1. Claude (Anthropic): X")
+        bul.assert_called_once_with(7, 4, "model_arama")  # radar kullanılmaz
+
+    def test_model_arama_talimati(self):
+        metin = w.main.config.prompt("model_arama", TARIH="2026-12-03", BASLANGIC="2026-11-26")
+        self.assertNotIn("{{", metin)
+        for sirket in ("Anthropic", "OpenAI", "Copilot", "Gemini", "Meta AI", "Grok", "DeepSeek", "Mistral"):
+            self.assertIn(sirket, metin)
+        self.assertIn("At most one item per company", metin)
+        self.assertIn("Source:", metin)  # aynı ayrıştırıcının okuduğu biçim
+
+    def test_model_ozeti_talimati(self):
+        metin = w.main.config.prompt("model_ozeti", TARIH="2026-12-03", HABERLER="HABERMETNI", ONCEKI="ESKIPOST")
+        self.assertNotIn("{{", metin)
+        for var in ("HABERMETNI", "ESKIPOST", "Benim görüşüm:", "3 ile 5", "ç, ğ, ı, İ, ö, ş, ü", "1250"):
+            self.assertIn(var, metin)
+
+    def test_model_ozeti_kalitesi(self):
+        madde = "\n\n".join(f"{i}\ufe0f\u20e3 Ürün {i}: yenilik." for i in range(1, 5))
+        ozet = f"Giriş satırı.\nİkinci satır.\n\n{madde}\n\nBenim görüşüm:\nGörüş.\n\nSiz ne kullanıyorsunuz?\n\n#AI"
+        with patch.object(w.main, "gorsel_denetle", return_value=None) as denetle:
+            self.assertEqual(w.main.kalite_kontrol(ozet, png(renk=(20, 60, 120)), "model"), [])
+            denetle.assert_called_once()  # özgün görsel denetimden geçer
+            iki = ozet.replace("3\ufe0f\u20e3 Ürün 3: yenilik.\n\n", "").replace("4\ufe0f\u20e3 Ürün 4: yenilik.", "")
+            self.assertIn("Numaralı madde sayısı 2, 3 ile 5 arası olmalı.", w.main.kalite_kontrol(iki, png(), "model"))
+            self.assertTrue(w.main.kalite_kontrol(ozet + "x" * 1300, png(), "model"))
+            self.assertIn("'Benim görüşüm:' bölümü yok.",
+                          w.main.kalite_kontrol(ozet.replace("Benim görüşüm:", "Görüş:"), png(), "model"))
+        self.assertEqual(w.main.madde_sayisi(ozet), 4)
+
+    def test_model_ozeti_uretimi(self):
+        istekler = []
+
+        def sahte(model, metin):
+            istekler.append(metin)
+            return "post"
+        fikir = w.main.GorselFikri(tarz="risograf baskı", ana_renk="mor", fikir="Masada üç telefon.", talimat="Phones")
+        with patch.object(w.main, "model_haberleri", return_value="1. X") as ara, \
+                patch.object(w.main, "gunun_haberleri") as gunluk, \
+                patch.object(w.main, "sohbet", side_effect=sahte), \
+                patch.object(w.main, "onceki_postlar", return_value="(yok)"), \
+                patch.object(w.main, "gorsel_fikri", return_value=fikir), \
+                patch.object(w.main, "ozgun_ciz", return_value=png()) as ciz, \
+                patch.object(w.main, "gorsel_ciz") as logolu_ciz, \
+                patch.object(w.main, "kaydet") as kaydet, patch.object(w.main, "log"):
+            w.main.uret("model")
+        ara.assert_called_once()
+        gunluk.assert_not_called()
+        logolu_ciz.assert_not_called()  # Orkeflow tuvali ve logosu kullanılmaz
+        ciz.assert_called_once_with("Phones")
+        self.assertIn("asistanları ve modelleri özetini", istekler[0])
+        self.assertIn(("tur.txt", "model"), [c.args[1:] for c in kaydet.call_args_list])
+
+    def test_gun_turu(self):
+        from datetime import date
+        self.assertEqual(w.main.gune_gore_tur(date(2026, 11, 30)), "tek")  # Pazartesi
+        self.assertEqual(w.main.gune_gore_tur(date(2026, 12, 3)), "model")  # Perşembe
 
     def test_gunun_haberi_yoksa_uc_gune_genisler(self):
         from datetime import date

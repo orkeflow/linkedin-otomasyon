@@ -31,7 +31,10 @@ paylaşım saatinden 4 saatten fazla geçmişse o günün postu atlanır ve Tele
 
 Tek hat çalışır, **kişisel profile** paylaşır. Haftada iki post: Pazartesi ve Perşembe
 (2026-11-25 kullanıcı kararı; ayrıntı `PLAN_paylasim_saatleri.md`).
-**AI hattı** (okur KOBİ sahibi): Pazartesi ve Perşembe günün tek AI haberi ve o habere özgün görsel
+**AI hattı** (okur KOBİ sahibi): Pazartesi günün tek AI haberi; Perşembe (2026-12-02 kararı) haftanın AI
+asistanları ve modelleri özeti: Claude, ChatGPT, Copilot, Gemini, Meta AI, Grok, DeepSeek/Qwen/Mistral
+yeniliklerinden 3-5 madde, şirket başına bir yenilik, "Benim görüşüm" bölümü (`main.model_haberleri`,
+`prompts/15_model_arama.md`, `prompts/14_model_ozeti.md`, `--deneme --model`). İkisinde de habere özgün görsel
 (2026-11-29 kullanıcı kararı, ayrıntı `PLAN_gunun_haberi.md`; hangi gün hangi biçim: `main.GUN_TURU`).
 Eski haftalık liste postu ve Orkeflow bilgi kartı, `--liste`, kodda duruyor ama takvimde yok.
 2026-11-27'den beri: girişi her post farklı ve somut bir sonuçla başlar (aynı giriş 14 gün içinde
