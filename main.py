@@ -7,7 +7,6 @@ Kullanım:
   python main.py --deneme --model   Perşembe postunu (haftanın AI asistanları ve modelleri özeti) üretir, paylaşmaz
   python main.py --deneme --liste   eski haftalık liste postunu (Orkeflow bilgi kartı) üretir, paylaşmaz (takvimde yok)
 """
-import base64
 import io
 import json
 import os
@@ -17,7 +16,6 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 import requests
-from openai import OpenAI
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 
@@ -25,8 +23,8 @@ import config
 import linkedin
 import radar
 import telegram_onay
+import yz
 
-ai = OpenAI(api_key=config.OPENAI_API_KEY)
 # Okurun postta kaldığı süre de dağıtım sinyali; çok kısa post "devamını gör"e tıklatmaz.
 SINIR = 1300
 TEK_SINIR = 1300
@@ -55,8 +53,8 @@ def log(mesaj: str) -> None:
 
 
 def sohbet(model: str, kullanici: str) -> str:
-    cevap = ai.chat.completions.create(model=model, messages=[{"role": "user", "content": kullanici}])
-    return cevap.choices[0].message.content.strip()
+    """model adı yalnız eski imza için durur; yazıyı geçit yazar (ChatGPT üyeliği, olmazsa Claude Code)."""
+    return yz.metin(kullanici).strip()
 
 
 HEDEF_HABER = 6  # yazar bunların arasından 5'ini seçer
@@ -106,12 +104,7 @@ class Skor(BaseModel):
 
 def kalite_skoru(post: str, haberler: str) -> tuple[int, str]:
     """10 üzerinden kalite skoru. Okunamayan cevap hata verir; skorsuz post paylaşılmaz."""
-    cevap = ai.beta.chat.completions.parse(
-        model=config.MODEL_YAZAR, response_format=Skor,
-        messages=[{"role": "user", "content": config.prompt("kalite_skoru", POST=post, HABERLER=haberler)}])
-    sonuc = cevap.choices[0].message.parsed
-    if sonuc is None:
-        raise ValueError("Kalite skoru okunamadı")
+    sonuc = yz.json_model(config.prompt("kalite_skoru", POST=post, HABERLER=haberler), Skor)
     log(f"Kalite skoru: {sonuc.skor}/10 ({sonuc.gerekce})")
     return sonuc.skor, sonuc.gerekce.strip()
 
@@ -120,14 +113,14 @@ def skor_hatasi(skor: int, gerekce: str) -> str | None:
     return f"Kalite skoru {skor}/10: {gerekce}" if skor < config.KALITE_ESIGI else None
 
 
-def openai_ara(istek: str) -> str:
-    return ai.responses.create(model=config.MODEL_ARASTIRMA, input=istek,
-                               tools=[{"type": "web_search_preview"}]).output_text
+def codex_ara(istek: str) -> str:
+    """Yedek arama: ChatGPT üyeliği (Codex) canlı web aramasıyla."""
+    return yz.metin(istek, arama=True)
 
 
 def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "arastirma",
                   radar_acik: bool = False) -> str:
-    """Son `gun` günü Perplexity ile arar, eksik kalırsa OpenAI ile tamamlar. Eleme sonrası kalanı sayar.
+    """Son `gun` günü Perplexity ile arar, eksik kalırsa Codex (ChatGPT üyeliği) ile tamamlar. Eleme sonrası kalanı sayar.
     radar_acik ise önce resmi hesapların paylaşımlarına bakılır (radar.py); hedef dolmazsa ya da radar
     hata verirse arama aynen devam eder."""
     bugun = date.today()
@@ -136,7 +129,7 @@ def haberleri_bul(gun: int = 7, hedef: int = HEDEF_HABER, istek_adi: str = "aras
     perplexity = lambda i: perplexity_ara(i, "day" if gun <= 1 else "week")
     aramalar = (([("Radar", lambda _: radar.ara(baslangic, log))] if radar_acik and config.APIFY_KEYS else [])
                 + ([("Perplexity", perplexity)] if config.PERPLEXITY_API_KEY else [])
-                + [("OpenAI", openai_ara)] * 2)
+                + [("Codex", codex_ara)] * 2)
     bulunan, gorulen = [], []
     for deneme, (ad, ara) in enumerate(aramalar, 1):
         ek = ("\n\nAlready found, do not repeat these events; find different ones:\n"
@@ -301,10 +294,18 @@ def tuval() -> bytes:
     return cikti.getvalue()
 
 
+def boyuta_oturt(png: bytes) -> bytes:
+    """Codex boyutu korumazsa görsel 1536x1024'e getirilir (LinkedIn ve denetimler bu boyutu bekler)."""
+    resim = Image.open(io.BytesIO(png))
+    if resim.size == BOYUT:
+        return png
+    cikti = io.BytesIO()
+    resim.convert("RGB").resize(BOYUT, Image.LANCZOS).save(cikti, "PNG")
+    return cikti.getvalue()
+
+
 def gorsel_ciz(talimat: str) -> bytes:
-    sonuc = ai.images.edit(model=config.MODEL_GORSEL, image=("tuval.png", tuval(), "image/png"),
-                           prompt=talimat + TUVAL_EKI, size=f"{BOYUT[0]}x{BOYUT[1]}", quality="high")
-    return logo_bas(base64.b64decode(sonuc.data[0].b64_json))
+    return logo_bas(boyuta_oturt(yz.gorsel(talimat + TUVAL_EKI, tuval())))
 
 
 class GorselFikri(BaseModel):
@@ -323,22 +324,15 @@ def onceki_gorseller(adet: int = 6) -> str:
 
 def gorsel_fikri(post: str) -> GorselFikri:
     """Habere özgün sahneyi, tarzı ve çizim talimatını üretir. Orkeflow tasarımı kullanılmaz."""
-    cevap = ai.beta.chat.completions.parse(
-        model=config.MODEL_YAZAR, response_format=GorselFikri,
-        messages=[{"role": "user", "content": config.prompt(
-            "tek_haber_gorsel", POST=post, ONCEKI_GORSELLER=onceki_gorseller())}])
-    sonuc = cevap.choices[0].message.parsed
-    if sonuc is None:
-        raise ValueError("Görsel fikri okunamadı")
+    sonuc = yz.json_model(config.prompt("tek_haber_gorsel", POST=post, ONCEKI_GORSELLER=onceki_gorseller()),
+                          GorselFikri)
     log(f"Görsel fikri: {sonuc.fikir} ({sonuc.tarz})")
     return sonuc
 
 
 def ozgun_ciz(talimat: str) -> bytes:
     """Boş sayfadan çizer: logo, tuval ve şablon yok."""
-    sonuc = ai.images.generate(model=config.MODEL_GORSEL, prompt=talimat,
-                               size=f"{BOYUT[0]}x{BOYUT[1]}", quality="high")
-    return base64.b64decode(sonuc.data[0].b64_json)
+    return boyuta_oturt(yz.gorsel(talimat))
 
 
 class GorselDenetim(BaseModel):
@@ -373,15 +367,7 @@ DENETIM = (
 def gorsel_denetle(gorsel: bytes, post: str) -> str | None:
     """Çizilen görsele bakar: yazı, logo, gerçek yüz var mı, haberle ilgili mi. None: temiz.
     Okunamayan cevap hata verir; denetlenemeyen görsel paylaşılmaz."""
-    cevap = ai.beta.chat.completions.parse(
-        model=config.MODEL_YAZAR, response_format=GorselDenetim,
-        messages=[{"role": "user", "content": [
-            {"type": "text", "text": DENETIM + post + "\n</post>"},
-            {"type": "image_url",
-             "image_url": {"url": "data:image/png;base64," + base64.b64encode(gorsel).decode()}}]}])
-    s = cevap.choices[0].message.parsed
-    if s is None:
-        raise ValueError("Görsel denetimi okunamadı")
+    s = yz.json_model(DENETIM + post + "\n</post>", GorselDenetim, gorseller=[gorsel])
     bayrak = [ad for ad in ("yazi", "logo", "klise", "gercek_yuz") if getattr(s, ad)] + ([] if s.haberle_ilgili else ["ilgisiz"])
     log(f"Görsel denetimi: {s.gorulen} ({s.neden})" + (f" [{', '.join(bayrak)}]" if bayrak else ""))
     if s.yazi or s.logo or s.klise or s.gercek_yuz or not s.haberle_ilgili:
@@ -515,10 +501,8 @@ def onceki_postlar(gun: int = 14, adet: int = 4) -> str:
 
 
 TEKRAR_SEMASI = {
-    "type": "json_schema",
-    "json_schema": {"name": "tekrarlar", "strict": True, "schema": {
-        "type": "object", "additionalProperties": False, "required": ["tekrar_numaralari"],
-        "properties": {"tekrar_numaralari": {"type": "array", "items": {"type": "integer"}}}}},
+    "type": "object", "additionalProperties": False, "required": ["tekrar_numaralari"],
+    "properties": {"tekrar_numaralari": {"type": "array", "items": {"type": "integer"}}},
 }
 
 
@@ -529,13 +513,13 @@ def tekrarlari_ayikla(haberler: str) -> str:
         return haberler
     maddeler = maddelere_bol(haberler)
     numarali = "\n\n".join(f"[{i}] {m}" for i, m in enumerate(maddeler, 1))
-    sonuc = ai.chat.completions.create(model=config.MODEL_KUCUK, response_format=TEKRAR_SEMASI, messages=[
-        {"role": "system", "content": "Haber listesindeki hangi maddelerin, daha önce paylaşılan postlarda "
-         "anlatılan olayla aynı olayı anlattığını bul. Aynı şirketin farklı bir haberi tekrar sayılmaz. "
-         "Yalnız tekrar olan maddelerin köşeli parantezdeki numaralarını döndür."},
-        {"role": "user", "content": f"<onceki_postlar>\n{onceki}\n</onceki_postlar>\n\n"
-                                    f"<haber_listesi>\n{numarali}\n</haber_listesi>"}])
-    tekrar = set(json.loads(sonuc.choices[0].message.content)["tekrar_numaralari"])
+    sonuc = yz.json_(
+        f"<onceki_postlar>\n{onceki}\n</onceki_postlar>\n\n<haber_listesi>\n{numarali}\n</haber_listesi>",
+        TEKRAR_SEMASI,
+        sistem="Haber listesindeki hangi maddelerin, daha önce paylaşılan postlarda anlatılan olayla aynı olayı "
+               "anlattığını bul. Aynı şirketin farklı bir haberi tekrar sayılmaz. Yalnız tekrar olan maddelerin "
+               "köşeli parantezdeki numaralarını döndür.")
+    tekrar = set(sonuc["tekrar_numaralari"])
     kalan = [m for i, m in enumerate(maddeler, 1) if i not in tekrar]
     log(f"{len(maddeler) - len(kalan)} haber daha önce paylaşıldığı için çıkarıldı")
     return "\n\n".join(kalan)
@@ -610,8 +594,8 @@ def son_uretimi_yukle():
 
 
 def calis(deneme: bool, son: bool = False, tur: str = "tek") -> None:
-    if not config.OPENAI_API_KEY.startswith("sk-"):
-        raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
+    if not (config.YZ_GECIT_ADRESI and config.YZ_GECIT_ANAHTARI):
+        raise SystemExit("Yapay zeka geçidi tanımlı değil: YZ_GECIT_ADRESI ve YZ_GECIT_ANAHTARI yazılmalı.")
     if son:
         klasor, haberler, post, _, gorsel = son_uretimi_yukle()
         tur = (klasor / "tur.txt").read_text(encoding="utf-8") if (klasor / "tur.txt").exists() else "liste"

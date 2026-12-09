@@ -223,8 +223,8 @@ def hazirla(tur: str):
 if __name__ == "__main__":
     if "--deneme" not in sys.argv:
         raise SystemExit("Yalnız deneme üretimi yapılır: python sirket.py --deneme [--tur ...]. Paylaşımı sunucu yapar.")
-    if not config.OPENAI_API_KEY.startswith("sk-"):
-        raise SystemExit("OpenAI anahtarı yok ya da yer tutucu duruyor: .env içine OPENAI_API_KEY yazılmalı.")
+    if not (config.YZ_GECIT_ADRESI and config.YZ_GECIT_ANAHTARI):
+        raise SystemExit("Yapay zeka geçidi tanımlı değil: YZ_GECIT_ADRESI ve YZ_GECIT_ANAHTARI yazılmalı.")
     tur = sys.argv[sys.argv.index("--tur") + 1] if "--tur" in sys.argv else gun_turu(date.today())
     klasor, konu, post, _, hatalar = hazirla(tur)
     main.log(f"Müşteri içeriği denemesi bitti, çıktı: {klasor}")

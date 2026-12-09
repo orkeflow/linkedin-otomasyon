@@ -119,9 +119,11 @@ class SecimTest(unittest.TestCase):
                                      neden_onemli="A shop owner could use it."), **alanlar})
 
     def cevir(self, haberler, tweetler=None):
-        with patch.object(radar.ai.beta.chat.completions, "parse") as parse:
-            parse.return_value.choices[0].message.parsed = (
-                None if haberler is None else radar.Secim(haberler=haberler))
+        if haberler is None:
+            cevap = {"haberler": "bozuk"}
+        else:
+            cevap = radar.Secim(haberler=haberler).model_dump()
+        with patch.object(radar.yz, "json_", return_value=cevap) as parse:
             return radar.haberlere_cevir(self.TWEETLER if tweetler is None else tweetler), parse
 
     def test_arama_ciktisiyla_ayni_bicim(self):
@@ -136,11 +138,11 @@ class SecimTest(unittest.TestCase):
             "   Source: https://x.com/OpenAI/status/1994000000000000001"))
         # Mevcut tarih ve kaynak süzgeçleri iki maddeyi de haber sayar.
         self.assertEqual(len(main.maddelere_bol(main.son_haftaya_suz(cikti, date.today()))), 2)
-        istek = parse.call_args.kwargs["messages"][0]["content"]
+        istek = parse.call_args.args[0]
         self.assertIn("[1] @OpenAI", istek)
         self.assertIn("Voice notes now get AI summaries.", istek)
         self.assertNotIn("{{", istek)
-        self.assertEqual(parse.call_args.kwargs["model"], radar.config.MODEL_YAZAR)
+        self.assertEqual(parse.call_args.args[1], radar.Secim.model_json_schema())
 
     def test_uydurma_numara_ve_tekrar_atilir(self):
         cikti, _ = self.cevir([self.haber(9), self.haber(0), self.haber(2), self.haber(2, baslik="Tekrar"),
@@ -212,7 +214,7 @@ class BaglantiTest(unittest.TestCase):
                 patch.object(main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
                 patch.object(main.radar, "ara", **yan) as radar_ara, \
                 patch.object(main, "perplexity_ara", return_value=ARAMA) as perplexity, \
-                patch.object(main, "openai_ara", return_value=""), \
+                patch.object(main, "codex_ara", return_value=""), \
                 patch.object(main, "tekrarlari_ayikla", side_effect=tekrar), \
                 patch.object(main, "kaydet"), patch.object(main, "log") as log:
             haberler = main.haberleri_bul(1, 2, "gunun_arama", **kw)

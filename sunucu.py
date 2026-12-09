@@ -352,7 +352,7 @@ def calis():
     import fcntl
     with (config.CIKTI / "sunucu.lock").open("w") as kilit:
         fcntl.flock(kilit, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for ad in ("OPENAI_API_KEY", "TG_TOKEN", "TG_CHAT_ID", "LI_TOKEN", "LI_PERSON_URN"):
+        for ad in ("YZ_GECIT_ADRESI", "YZ_GECIT_ANAHTARI", "TG_TOKEN", "TG_CHAT_ID", "LI_TOKEN", "LI_PERSON_URN"):
             if not getattr(config, ad):
                 raise RuntimeError(f"Eksik ayar: {ad}")
         hatlar = hatlari_kur()

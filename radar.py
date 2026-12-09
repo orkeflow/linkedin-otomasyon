@@ -10,12 +10,11 @@ import re
 from datetime import date, datetime, time, timedelta, timezone
 
 import requests
-from openai import OpenAI
 from pydantic import BaseModel
 
 import config
+import yz
 
-ai = OpenAI(api_key=config.OPENAI_API_KEY)
 
 # Yalnız şirketlerin ve yöneticilerinin kendi hesapları. Haber derleyen hesap eklenmez: tek kaynaklı
 # söylenti onaysız paylaşıma girmesin.
@@ -127,12 +126,7 @@ def haberlere_cevir(tweetler: list[dict]) -> str:
         return ""
     liste = "\n\n".join(f"[{i}] @{t['hesap']} | {t['tarih'].isoformat()} | {t['begeni']} likes\n{t['metin']}"
                         for i, t in enumerate(tweetler, 1))
-    cevap = ai.beta.chat.completions.parse(
-        model=config.MODEL_YAZAR, response_format=Secim,
-        messages=[{"role": "user", "content": config.prompt("radar_ozet", TWEETLER=liste)}])
-    secim = cevap.choices[0].message.parsed
-    if secim is None:
-        raise ValueError("Radar seçimi okunamadı")
+    secim = yz.json_model(config.prompt("radar_ozet", TWEETLER=liste), Secim)
     maddeler, kullanilan = [], set()
     for h in secim.haberler:
         baslik, ne_oldu, neden = _tek_satir(h.baslik), _tek_satir(h.ne_oldu), _tek_satir(h.neden_onemli)

@@ -8,7 +8,9 @@ KOK = PROJE.parent.parent
 load_dotenv(KOK / "_knowledge" / "credentials" / "master.env")
 load_dotenv(PROJE / ".env", override=True)
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+# Yapay zeka: Proje Panosu gecidi (ChatGPT uyeligi / Codex, yedek Claude Code). API anahtari yok.
+YZ_GECIT_ADRESI = os.getenv("YZ_GECIT_ADRESI", "")
+YZ_GECIT_ANAHTARI = os.getenv("YZ_GECIT_ANAHTARI", "")
 # Haber aramasında ana kaynak; yoksa ya da hata verirse OpenAI web araması kullanılır.
 PERPLEXITY_API_KEY = os.getenv("PERPLEXITY_API_KEY", "")
 PERPLEXITY_EFFORT = os.getenv("PERPLEXITY_EFFORT", "medium")
@@ -41,7 +43,6 @@ BLOG_RSS = os.getenv("BLOG_RSS", "https://orkeflow.com/blog/rss.xml")
 MODEL_ARASTIRMA = "gpt-4.1"
 MODEL_YAZAR = "gpt-4.1"
 MODEL_KUCUK = "gpt-4.1-mini"
-MODEL_GORSEL = "gpt-image-2"
 
 # Sunucuda kalıcı disk (volume) yolu CIKTI_DIR ile verilir.
 CIKTI = Path(os.getenv("CIKTI_DIR") or PROJE / "cikti")

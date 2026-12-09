@@ -670,14 +670,14 @@ class KaliteTest(unittest.TestCase):
     def test_gorsel_fikri_onceki_notlari_gorur(self):
         fikir = w.main.GorselFikri(tarz="risograf baskı", ana_renk="mor", fikir="Defter.", talimat="A notebook")
         with patch.object(w.main, "onceki_gorseller", return_value="retro afiş | kırmızı | Koli."), \
-                patch.object(w.main.ai.beta.chat.completions, "parse") as parse, patch.object(w.main, "log"):
-            parse.return_value.choices[0].message.parsed = fikir
+                patch.object(w.main.yz, "json_", return_value=fikir.model_dump()) as parse, \
+                patch.object(w.main, "log"):
             self.assertEqual(w.main.gorsel_fikri("POSTMETNI"), fikir)
-            istek = parse.call_args.kwargs["messages"][0]["content"]
+            istek = parse.call_args.args[0]
             self.assertIn("retro afiş | kırmızı | Koli.", istek)
             self.assertIn("POSTMETNI", istek)
-            parse.return_value.choices[0].message.parsed = None
-            with self.assertRaises(ValueError):
+            parse.return_value = {"tarz": "eksik"}
+            with self.assertRaises(ValueError):          # pydantic.ValidationError bir ValueError'dir
                 w.main.gorsel_fikri("POSTMETNI")
 
     def test_onceki_gorseller_son_altisi(self):
@@ -692,24 +692,20 @@ class KaliteTest(unittest.TestCase):
         self.assertEqual(satirlar, [f"tarz{i} | renk{i} | fikir{i}" for i in range(3, 9)])
 
     def test_ozgun_cizim_logosuz_bos_sayfadan(self):
-        import base64
-        with patch.object(w.main.ai.images, "generate") as uret, patch.object(w.main.ai.images, "edit") as duzenle:
-            uret.return_value.data[0].b64_json = base64.b64encode(png(renk=(1, 2, 3))).decode()
+        with patch.object(w.main.yz, "gorsel", return_value=png(renk=(1, 2, 3))) as uret:
             gorsel = w.main.ozgun_ciz("A phone")
-        duzenle.assert_not_called()
-        self.assertEqual(uret.call_args.kwargs["prompt"], "A phone")  # tuval eki yok
-        self.assertEqual(uret.call_args.kwargs["size"], "1536x1024")
+        self.assertEqual(uret.call_args.args, ("A phone",))  # tuval yok, tuval eki yok
+        self.assertEqual(Image.open(io.BytesIO(gorsel)).size, (1536, 1024))
         self.assertEqual(Image.open(io.BytesIO(gorsel)).getpixel((40, 40)), (1, 2, 3))  # logo basılmadı
 
     def denetim(self, **alanlar):
         sonuc = w.main.GorselDenetim(**{**dict(gorulen="Tezgahta telefon.", yazi=False, logo=False, klise=False, gercek_yuz=False,
                                                haberle_ilgili=True, neden="Sorun yok."), **alanlar})
-        with patch.object(w.main.ai.beta.chat.completions, "parse") as parse, patch.object(w.main, "log"):
-            parse.return_value.choices[0].message.parsed = sonuc if alanlar.get("gorulen") != "YOK" else None
+        cevap = sonuc.model_dump() if alanlar.get("gorulen") != "YOK" else {"gorulen": "eksik"}
+        with patch.object(w.main.yz, "json_", return_value=cevap) as parse, patch.object(w.main, "log"):
             hata = w.main.gorsel_denetle(png(), "POSTMETNI")
-            icerik = parse.call_args.kwargs["messages"][0]["content"]
-        self.assertIn("POSTMETNI", icerik[0]["text"])
-        self.assertTrue(icerik[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        self.assertIn("POSTMETNI", parse.call_args.args[0])
+        self.assertTrue(parse.call_args.kwargs["gorseller"][0].startswith(b"\x89PNG"))
         return hata
 
     def test_gorsel_denetimi(self):
@@ -730,7 +726,7 @@ class KaliteTest(unittest.TestCase):
     def ara(self, cevap, **kw):
         with patch.object(w.main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
                 patch.object(w.main, "perplexity_ara", return_value=cevap) as perplexity, \
-                patch.object(w.main, "openai_ara", return_value=""), \
+                patch.object(w.main, "codex_ara", return_value=""), \
                 patch.object(w.main, "tekrarlari_ayikla", side_effect=lambda h: h), \
                 patch.object(w.main, "kaydet"), patch.object(w.main, "log"):
             return w.main.haberleri_bul(**kw), perplexity
@@ -871,7 +867,7 @@ class KaliteTest(unittest.TestCase):
         openai_cevap = "\n".join(madde(i) for i in range(1, 7))
         with patch.object(w.main.config, "PERPLEXITY_API_KEY", "pplx-test"), \
                 patch.object(w.main, "perplexity_ara", side_effect=TimeoutError), \
-                patch.object(w.main, "openai_ara", return_value=openai_cevap) as openai_ara, \
+                patch.object(w.main, "codex_ara", return_value=openai_cevap) as openai_ara, \
                 patch.object(w.main, "tekrarlari_ayikla", side_effect=lambda h: h), \
                 patch.object(w.main, "log"):
             haberler = w.main.haberleri_bul()
